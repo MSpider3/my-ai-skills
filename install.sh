@@ -2,7 +2,7 @@
 # Install this skill collection into one or more AI harnesses.
 #   ./install.sh                        Claude Code
 #   ./install.sh codex hermes-agent     those harnesses (any number)
-#   ./install.sh --mine claude-code     only my own skills (swarm, skill_select, prompt_improvement)
+#   ./install.sh --mine claude-code     only my own skills (swarm, skill_select, prompt_improvement, codemap)
 # The full install also runs GSD's installer and, for codex, adds OpenAI's Codex Security plugin.
 # Harnesses: claude-code, codex, antigravity, antigravity-cli, hermes-agent, gemini-cli, deepseek,
 # or any other agent id supported by `npx skills` (https://github.com/vercel-labs/skills).

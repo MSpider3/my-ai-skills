@@ -3,7 +3,7 @@ MIT License
 Copyright (c) 2026 MSpider3
 
 This license covers the files in this repository: skills/swarm, skills/skill_select,
-skills/prompt_improvement and install.sh. Skills that install.sh downloads from other
+skills/prompt_improvement, skills/codemap and install.sh. Skills that install.sh downloads from other
 projects are not covered here and remain under their own authors' licenses.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

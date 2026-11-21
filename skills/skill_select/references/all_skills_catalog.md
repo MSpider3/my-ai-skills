@@ -1,13 +1,13 @@
 # Complete Claude Code Skills Vault Reference Catalog
 
-This document provides an exhaustive index of all 767 skills available in the unified Claude Code & ECC Skills Vault, including summaries and concrete use cases.
+This document provides an exhaustive index of all 768 skills available in the unified Claude Code & ECC Skills Vault, including summaries and concrete use cases.
 
 ## Category Navigation
 
 - [Autonomous Project Orchestration (GSD Suite) (71)](#autonomous-project-orchestration-gsd-suite)
 - [Minimalist Engineering (Ponytail Suite) (6)](#minimalist-engineering-ponytail-suite)
 - [Framework & Language Architecture Patterns (79)](#framework-language-architecture-patterns)
-- [Software Architecture, Quality & Refactoring (90)](#software-architecture-quality-refactoring)
+- [Software Architecture, Quality & Refactoring (91)](#software-architecture-quality-refactoring)
 - [Security, Auditing & Vulnerability Management (40)](#security-auditing-vulnerability-management)
 - [Agent Frameworks, Metacognition & CLI Delegation (73)](#agent-frameworks-metacognition-cli-delegation)
 - [ECC Operator Workflows & Command Shims (88)](#ecc-operator-workflows-command-shims)
@@ -206,7 +206,7 @@ This document provides an exhaustive index of all 767 skills available in the un
 ---
 
 ## Software Architecture, Quality & Refactoring
-*90 skills in this category*
+*91 skills in this category*
 
 | Skill | Summary | When to Use / Triggers |
 | :--- | :--- | :--- |
@@ -231,6 +231,7 @@ This document provides an exhaustive index of all 767 skills available in the un
 | [codebase-inspection](~/.claude/skills/codebase-inspection/SKILL.md) | Inspect codebases w/ pygount: LOC, languages, ratios. | - User asks for LOC (lines of code) count - User wants a language breakdown of a repo - User asks about codebase size or composition - User wants code-vs-comment ratios - General "how big is this repo" questions |
 | [codebase-onboarding](~/.claude/plugins/cache/ecc/ecc/2.2.3/skills/codebase-onboarding/SKILL.md) | Analyze an unfamiliar codebase and generate a structured onboarding guide with architecture map, key entry points, conventions, and a starter CLAUDE.md. Use when joining a new project or setting up Claude Code for the first time in a repo. | - First time opening a project with Claude Code - Joining a new team or repository - User asks "help me understand this codebase" - User asks to generate a CLAUDE.md for a project |
 | [codehealth-mcp](~/.claude/plugins/cache/ecc/ecc/2.2.3/skills/codehealth-mcp/SKILL.md) | Real-time structural Code Health via CodeScene MCP — review before edits, verify score deltas after changes, gate commits and PRs. Use when reviewing code quality, refactoring, checking if AI changes degraded a file, or before commit/PR. | - User asks to **review code quality**, **refactor** a file, or check if **AI changes degraded** maintainability - Before editing a **hotspot**, legacy module, or unfamiliar file - Before **commit** or **pull request** when you need a maintainability safeguard - After a large agent-written diff — verify Code Health did not regress |
+| [codemap](~/.claude/skills/codemap/SKILL.md) | Interactive plain-English map of a codebase (features → files → functions, calls, flows, issues, git changes). graphify parses, git diffs, agent hooks refresh it with no AI; AI only adds short notes. Writes codemap/CODEMAP.md so agents can find files without reading the whole repo. | - User says "codemap", "map/visualize this codebase", "update the map" - Understanding code an AI just wrote, or "what did the AI change?" - Finding issues and step-by-step flows in AI-written code - Viewing a live map inside VS Code / Antigravity (`codemap serve`) - Before exploring a repo that already has codemap/CODEMAP.md |
 | [config-gc](~/.claude/plugins/cache/ecc/ecc/2.2.3/skills/config-gc/SKILL.md) | Garbage collection for your Claude Code configuration. Periodically scans ~/.claude (skills, memory, hooks, permissions, MCP servers, caches) for redundant, stale, orphaned, or low-value items, then walks the user through a confirm-each-deletion cleanup. Use when the user says "clean up my config", "config GC", "too many skills", "audit my setup", "my .claude is bloated", or asks for a periodic config review. | - The user asks to clean up, audit, or slim down their Claude Code configuration - The user complains about too many skills, noisy hooks, or slow session startup - A monthly/periodic config review is due - After installing a large skill pack (e.g. this repo), to reconcile overlaps with existing setup |
 | [configure-ecc](~/.claude/plugins/cache/ecc/ecc/2.2.3/skills/configure-ecc/SKILL.md) | Run the conversational ECC setup wizard inside the current harness: inventory the install, collect scope (user/project/local) and hook mode (off/minimal/standard/strict) in Claude Code, use Codex's native plugin lifecycle, or install the project surface under ./.kimi-code, then preview, apply, and verify. Use when installing, updating, reconfiguring, or repairing an ECC installation, changing hook profiles, or moving ECC between install scopes. | Run the conversational ECC setup wizard inside the current harness: inventory the install, collect scope (user/project/local) and hook mode (off/minimal/standard/strict) in Claude Code, use Codex's native plugin lifecycle, or install the project surface under ./.kimi-code, then preview, apply, and verify. Use when installing, updating, reconfigurin |
 | [constraint-driven-development](~/.claude/skills/constraint-driven-development/SKILL.md) | Establishes a project's quality bar as a written contract and stops agents quietly lowering it. Interviews the user on which dimensions matter, supplies sane default thresholds when they have no number in mind, record... | Apply this skill when: - Starting a project or a significant feature and no quality bar is written down - The user asks to "set up constraints", "add quality gates", "define our standards", or "stop the agent shipping junk" - An agent is producing volume nobody is reading line by line - CI has checks but nobody can ... |

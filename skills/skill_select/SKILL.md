@@ -98,11 +98,12 @@ Once a skill is selected:
 | "Build financial models (DCF/LBO/3-Statement)" | `excel-author` | `dcf-model`, `lbo-model`, `3-statement-model` |
 | "Create or edit Word (.docx) or PDF files" | `docx` | `pdf`, `nano-pdf`, `ocr-and-documents` |
 | "Decompile or reverse engineer a binary / app" | `reverse-engineer-anything` | `ast-grep`, `codebase-inspection` |
+| "Map / visualize a codebase, understand AI-written code, see what the AI changed" | `codemap` | `graphify`, `code-wiki`, `gitnexus-explorer` |
 | "Benchmark or optimize performance / latency" | `benchmark-optimization-loop` | `latency-critical-systems`, `data-throughput-accelerator` |
 
 ---
 
-## Complete Claude Code & ECC Skills Vault Catalog (All 767 Skills)
+## Complete Claude Code & ECC Skills Vault Catalog (All 768 Skills)
 
 *Every skill listed below is active in the vault. Click any skill link to view its full runbook.*
 
@@ -431,7 +432,7 @@ Once a skill is selected:
   - *When to use:* Activate this skill when: - The project uses Vue.js (any version), Nuxt, Vite + Vue, or Pinia. - The user asks about Vue component architecture, composables, reactivity, or state management. - Reviewing Vue Single-File Components (`.vue` files).
 
 
-### Software Architecture, Quality & Refactoring (90 skills)
+### Software Architecture, Quality & Refactoring (91 skills)
 
 - **[adversarial-ux-test](~/.claude/skills/adversarial-ux-test/SKILL.md)**: Roleplay a hostile user to find and triage UX pain points.
   - *When to use:* Use for tasks requiring adversarial-ux-test operations.
@@ -475,6 +476,8 @@ Once a skill is selected:
   - *When to use:* - First time opening a project with Claude Code - Joining a new team or repository - User asks "help me understand this codebase" - User asks to generate a CLAUDE.md for a project
 - **[codehealth-mcp](~/.claude/plugins/cache/ecc/ecc/2.2.3/skills/codehealth-mcp/SKILL.md)**: Real-time structural Code Health via CodeScene MCP — review before edits, verify score deltas after changes, gate commits and PRs. Use when reviewing code quality, refactoring, checking if AI changes degraded a file, or before commit/PR.
   - *When to use:* - User asks to **review code quality**, **refactor** a file, or check if **AI changes degraded** maintainability - Before editing a **hotspot**, legacy module, or unfamiliar file - Before **commit** or **pull request** when you need a maintainability safeguard - After a large agent-written diff — verify Code Health did not regress
+- **[codemap](~/.claude/skills/codemap/SKILL.md)**: Interactive plain-English map of a codebase (features → files → functions, calls, flows, issues, git changes). graphify parses, git diffs, agent hooks refresh it with no AI; AI only adds short notes. Writes codemap/CODEMAP.md so agents can find files without reading the whole repo.
+  - *When to use:* - User says "codemap", "map/visualize this codebase", "update the map" - Understanding code an AI just wrote, or "what did the AI change?" - Finding issues and step-by-step flows in AI-written code - Viewing a live map inside VS Code / Antigravity (`codemap serve`) - Before exploring a repo that already has codemap/CODEMAP.md
 - **[config-gc](~/.claude/plugins/cache/ecc/ecc/2.2.3/skills/config-gc/SKILL.md)**: Garbage collection for your Claude Code configuration. Periodically scans ~/.claude (skills, memory, hooks, permissions, MCP servers, caches) for redundant, stale, orphaned, or low-value items, then walks the user through a confirm-each-deletion cleanup. Use when the user says "clean up my config", "config GC", "too many skills", "audit my setup", "my .claude is bloated", or asks for a periodic config review.
   - *When to use:* - The user asks to clean up, audit, or slim down their Claude Code configuration - The user complains about too many skills, noisy hooks, or slow session startup - A monthly/periodic config review is due - After installing a large skill pack (e.g. this repo), to reconcile overlaps with existing setup
 - **[configure-ecc](~/.claude/plugins/cache/ecc/ecc/2.2.3/skills/configure-ecc/SKILL.md)**: Run the conversational ECC setup wizard inside the current harness: inventory the install, collect scope (user/project/local) and hook mode (off/minimal/standard/strict) in Claude Code, use Codex's native plugin lifecycle, or install the project surface under ./.kimi-code, then preview, apply, and verify. Use when installing, updating, reconfiguring, or repairing an ECC installation, changing hook profiles, or moving ECC between install scopes.

@@ -1,12 +1,12 @@
 # My AI Skills
 
-My personal compilation of AI agent skills: the collections I use every day, plus three skills of my own.
+My personal compilation of AI agent skills: the collections I use every day, plus four skills of my own.
 One command installs all of it into the AI coding harness you use.
 
 It works in **Claude Code, Codex, Antigravity, Hermes Agent, DeepSeek Harness, Gemini CLI** and 70+ other harnesses,
 because they all read the same open `SKILL.md` skill format.
 
-> **This is a compilation.** Apart from the three skills in [My skills](#my-skills), every skill here is the
+> **This is a compilation.** Apart from the four skills in [My skills](#my-skills), every skill here is the
 > work of its original authors. Nothing of theirs is copied into this repo: the installer downloads each
 > collection directly from its author's repository. See [Credits](#credits).
 
@@ -15,8 +15,9 @@ because they all read the same open `SKILL.md` skill format.
 | Skill | What it does |
 |---|---|
 | [`swarm`](skills/swarm/SKILL.md) | Antigravity-style swarm for any harness. A coordinator splits a task, runs parallel workers in isolated git worktrees, keeps them in sync on a shared append-only message board, merges their work, and runs adversarial verifiers before calling it done. Includes a members roster (`swarm.sh status`) and a self-test. |
-| [`skill_select`](skills/skill_select/SKILL.md) | A router for large skill libraries: a 4-step method plus a categorized catalog of 767 skills, so the agent picks the right skill (or chain of skills) for a task. |
+| [`skill_select`](skills/skill_select/SKILL.md) | A router for large skill libraries: a 4-step method plus a categorized catalog of 768 skills, so the agent picks the right skill (or chain of skills) for a task. |
 | [`prompt_improvement`](skills/prompt_improvement/SKILL.md) | Turns a rough prompt into a precise one, picks the skills to use via `skill_select`, and always asks you to confirm before it acts. |
+| [`codemap`](skills/codemap/SKILL.md) | An interactive, plain-English map of a codebase: features, files, functions, calls, flows, issues, and what changed in git. It refreshes itself after each agent turn without using AI; the AI only adds short notes. It also writes `codemap/CODEMAP.md`, so agents can find the right files without reading the whole repo. |
 
 ## Install
 
@@ -28,10 +29,10 @@ cd my-ai-skills
 
 ./install.sh                                          # everything, into Claude Code
 ./install.sh codex antigravity hermes-agent deepseek  # everything, into several harnesses at once
-./install.sh --mine claude-code                       # only my three skills
+./install.sh --mine claude-code                       # only my four skills
 ```
 
-Only want my three skills and don't want to clone? This works too:
+Only want my four skills and don't want to clone? This works too:
 
 ```bash
 npx skills add MSpider3/my-ai-skills -g -a claude-code   # or -a codex, -a hermes-agent, ...
@@ -47,7 +48,7 @@ and it will do the install for you:
 ```text
 Install the AI skills collection from https://github.com/MSpider3/my-ai-skills for this harness.
 Clone the repo, read its README, then run ./install.sh with the harness name that matches you
-(for example: ./install.sh claude-code). If you want only the author's own three skills, use --mine.
+(for example: ./install.sh claude-code). If you want only the author's own four skills, use --mine.
 When it finishes, tell me what was installed, what was skipped, and anything that failed.
 ```
 
@@ -65,12 +66,13 @@ Your agent will ask before running commands if your harness is set up that way, 
 
 ### Good to know
 
-- **It's big.** The full install is about 670 skills. Use `--mine` if you only want my three.
+- **It's big.** The full install is about 670 skills. Use `--mine` if you only want my four.
 - **The full install also runs two other installers.** GSD's own installer runs for every harness it supports (all except DeepSeek Harness). If you install for `codex` and have the `codex` command, it also adds OpenAI's Codex Security plugin with `codex plugin add`.
 - **Skills run with your agent's permissions.** Some of them install software or run setup scripts when you use them. Read a skill before you rely on it.
 - **No telemetry.** The installer turns off the `npx skills` install telemetry.
 - **Update everything:** `npx skills update -g`. **Remove a skill:** `npx skills remove <name> -g`.
 - **`swarm` needs** `git`, `bash` and `flock` (built into Linux; on macOS run `brew install flock`).
+- **`codemap` needs** `git`, Python 3 and [graphify](https://pypi.org/project/graphifyy/) (`uv tool install graphifyy`).
 - **`skill_select`'s catalog** links to where Claude Code keeps each skill. Other harnesses still work, because the agent picks skills by name.
 
 ## Credits
@@ -105,8 +107,9 @@ issue and I'll credit you and link it.
 
 `bash test_install.sh` tests the installer offline, using fake commands, so nothing gets installed.
 `bash skills/swarm/test_swarm.sh` tests the swarm board and worktree helper.
+`python3 -m unittest discover -s skills/codemap/tests` tests codemap (run it with graphify's Python).
 
 ## License
 
-My three skills (`skills/swarm`, `skills/skill_select`, `skills/prompt_improvement`) and `install.sh` are
+My four skills (`skills/swarm`, `skills/skill_select`, `skills/prompt_improvement`, `skills/codemap`) and `install.sh` are
 MIT-licensed, see [LICENSE](LICENSE). Everything the installer downloads stays under its authors' licenses.

@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codemap</title>
+<style>
+:root {
+  --bg: #f7f7f5; --card: #fff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e3e2dc;
+  --accent: #2f5fd0; --green: #1f8a4c; --green-bg: #e6f4ec; --red: #c23b30; --red-bg: #fbe9e7;
+  --amber: #a86400; --amber-bg: #fdf1dc; --code-bg: #f0efe9;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615; --card: #1f1f1d; --ink: #ecebe6; --muted: #9a9993; --line: #33332f;
+    --accent: #7ea2ff; --green: #5cc98a; --green-bg: #183324; --red: #ff8a7f; --red-bg: #3a1d1a;
+    --amber: #f0b45a; --amber-bg: #372a14; --code-bg: #262624;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+  padding: 12px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
+.brand b { font-size: 17px; margin-right: 8px; }
+nav { display: flex; gap: 4px; flex-wrap: wrap; }
+nav button { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 999px;
+  padding: 4px 12px; font: inherit; cursor: pointer; }
+nav button[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+#q { margin-left: auto; min-width: 220px; flex: 0 1 320px; padding: 6px 10px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; padding: 16px; max-width: 1500px; margin: 0 auto; }
+@media (max-width: 860px) { main { grid-template-columns: 1fr; } #q { margin-left: 0; flex: 1 1 100%; } }
+aside { position: sticky; top: 76px; align-self: start; max-height: calc(100vh - 92px); overflow: auto;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+@media (max-width: 860px) { aside { position: static; max-height: none; } }
+h2 { font-size: 18px; margin: 0 0 4px; overflow-wrap: anywhere; }
+h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 18px 0 6px; }
+.muted { color: var(--muted); } .small { font-size: 13px; }
+.crumbs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.crumbs button { border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; padding: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.card { text-align: left; width: 100%; background: var(--card); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 12px; padding: 14px; font: inherit; cursor: pointer; display: block; }
+.card:hover, .row:hover { border-color: var(--accent); }
+.card.changed, .row.changed { border-left: 4px solid var(--green); }
+.card .title { font-weight: 600; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }
+.card p { margin: 6px 0 0; }
+.list { display: flex; flex-direction: column; gap: 6px; }
+.row { display: grid; grid-template-columns: minmax(140px, 260px) 1fr auto; gap: 10px; align-items: baseline; text-align: left;
+  background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font: inherit; cursor: pointer; width: 100%; }
+.row > * { overflow-wrap: anywhere; }
+@media (max-width: 600px) { .row { grid-template-columns: 1fr; } }
+.row.selected, .row[aria-pressed="true"] { outline: 2px solid var(--accent); }
+.mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
+.pill { font-size: 12px; border-radius: 999px; padding: 1px 8px; white-space: nowrap; font-weight: 500; }
+.pill.high { background: var(--red-bg); color: var(--red); } .pill.medium { background: var(--amber-bg); color: var(--amber); }
+.pill.low { background: var(--code-bg); color: var(--muted); } .pill.new, .pill.modified { background: var(--green-bg); color: var(--green); }
+.note { background: var(--green-bg); color: var(--ink); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+.link { border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; padding: 0; text-align: left; overflow-wrap: anywhere; }
+ul.links { list-style: none; padding: 0; margin: 0; } ul.links li { padding: 2px 0; }
+pre.diff { background: var(--code-bg); border-radius: 8px; padding: 10px; overflow: auto; max-height: 460px; margin: 8px 0 0; }
+.add { color: var(--green); } .del { color: var(--red); } .hunk { color: var(--accent); }
+ol.steps { padding: 0; list-style: none; counter-reset: step; } ol.steps li { counter-increment: step; margin-bottom: 8px; }
+ol.steps .card::before { content: counter(step); display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 8px;
+  border-radius: 50%; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 600; }
+.split { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; }
+@media (max-width: 600px) { .split { grid-template-columns: 1fr; } }
+details summary { cursor: pointer; color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><b id="repo"></b><span id="ref" class="muted small"></span></div>
+  <nav id="tabs" role="tablist"></nav>
+  <input id="q" type="search" placeholder="Search features, files, functions…" aria-label="Search">
+</header>
+<main><section id="view"></section><aside id="panel"></aside></main>
+<script>const DATA = /*__CODEMAP_DATA__*/null;</script>
+<script>
+"use strict";
+// Everything from DATA is inserted as text nodes, never as HTML: notes are written by an LLM, diffs come from code.
+const D = DATA, $ = (s) => document.querySelector(s);
+const state = { tab: "map", feature: null, file: null, symbol: null, flow: 0, q: "" };
+
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === "on") for (const [ev, fn] of Object.entries(v)) el.addEventListener(ev, fn);
+    else if (k === "class") el.className = v;
+    else if (v !== false && v != null) el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+  return el;
+}
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+// ---- indexes ----
+const symbols = {}, usedBy = {}, fileUsedBy = {}, featureOf = {};
+for (const [path, f] of Object.entries(D.files)) {
+  for (const s of f.symbols) symbols[s.id] = { ...s, file: path };
+  for (const u of f.uses) (fileUsedBy[u] ||= []).push(path);
+}
+for (const s of Object.values(symbols)) for (const c of s.calls) (usedBy[c] ||= []).push(s.id);
+for (const feat of D.features) for (const p of feat.files) featureOf[p] ||= feat.name;
+const changedLines = {};  // path -> [[start, end]] line ranges in the new file, from diff hunk headers
+for (const [path, c] of Object.entries(D.changed)) {
+  changedLines[path] = c.status === "new" ? [[0, Infinity]] :
+    [...c.diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)].map((m) => [+m[1], +m[1] + Math.max(+(m[2] ?? 1), 1) - 1]);
+}
+function symbolChanged(s) {
+  const ranges = changedLines[s.file];
+  if (!ranges) return false;
+  const list = D.files[s.file].symbols, next = list[list.findIndex((x) => x.id === s.id) + 1];
+  const end = next ? next.line - 1 : Infinity;  // a symbol runs until the next one starts
+  return ranges.some(([a, b]) => a <= end && b >= s.line);
+}
+const ORDER = { high: 0, medium: 1, low: 2 };
+const allIssues = Object.entries(D.files).flatMap(([path, f]) => f.issues.map((i) => ({ ...i, file: path })))
+  .sort((a, b) => ORDER[a.level] - ORDER[b.level]);
+
+const display = (name) => name.replace(/^\./, "");
+const base = (p) => p.split("/").pop(), dir = (p) => p.includes("/") ? p.slice(0, p.lastIndexOf("/") + 1) : "";
+function pills(paths) {
+  const out = [], issues = paths.flatMap((p) => D.files[p].issues), nCh = paths.filter((p) => D.changed[p]).length;
+  if (issues.length) out.push(h("span", { class: "pill " + (issues.some((i) => i.level === "high") ? "high" : "medium") }, plural(issues.length, "issue")));
+  if (nCh) out.push(h("span", { class: "pill new" }, paths.length === 1 ? "changed" : `${nCh} changed`));
+  return out;
+}
+
+// ---- navigation ----
+function go(patch) { Object.assign(state, patch); render(); }
+function clearSearch() { $("#q").value = ""; state.q = ""; }
+function openFile(path, symbolId = null) {
+  clearSearch();
+  go({ tab: "map", feature: featureOf[path], file: path, symbol: symbolId });
+  const row = symbolId && document.getElementById("sym-" + symbolId);
+  if (row) row.scrollIntoView({ block: "center" });
+}
+function openSymbol(id) { if (symbols[id]) openFile(symbols[id].file, id); }
+const fileLink = (p) => h("button", { class: "link mono", on: { click: () => openFile(p) } }, p);
+const symLink = (id) => h("button", { class: "link mono", on: { click: () => openSymbol(id) } },
+  display(symbols[id].name), h("span", { class: "muted" }, "  " + base(symbols[id].file)));
+const describe = (text) => text || h("span", { class: "muted" }, "No description yet");
+
+// ---- views ----
+function mapView() {
+  const crumbs = h("div", { class: "crumbs" }, h("button", { on: { click: () => go({ feature: null, file: null, symbol: null }) } }, "All features"));
+  if (state.feature) crumbs.append("›", h("button", { on: { click: () => go({ file: null, symbol: null }) } }, state.feature));
+  if (state.file) return [crumbs, crumbs.append("›", h("span", { class: "mono" }, base(state.file))) && null, fileView(state.file)];
+  if (state.feature) {
+    const feat = D.features.find((f) => f.name === state.feature) || { name: state.feature, files: [] };
+    return [crumbs, h("h2", {}, feat.name), h("p", { class: "muted" }, feat.summary || ""),
+      h("div", { class: "grid" }, feat.files.map((p) => {
+        const f = D.files[p], nFn = f.symbols.filter((s) => s.kind === "function").length;
+        return h("button", { class: "card" + (D.changed[p] ? " changed" : ""), on: { click: () => go({ file: p, symbol: null }) } },
+          h("div", { class: "title" }, h("span", { class: "mono" }, base(p)), pills([p])),
+          h("div", { class: "muted small mono" }, dir(p)),
+          h("p", {}, describe(f.summary)),
+          h("p", { class: "muted small" }, `${plural(nFn, "function")} · ${f.lines} lines`));
+      }))];
+  }
+  return [crumbs, h("div", { class: "grid" }, D.features.map((feat) =>
+    h("button", { class: "card" + (feat.files.some((p) => D.changed[p]) ? " changed" : ""), on: { click: () => go({ feature: feat.name }) } },
+      h("div", { class: "title" }, feat.name, pills(feat.files)),
+      h("p", {}, feat.summary || ""),
+      h("p", { class: "muted small" }, plural(feat.files.length, "file")))))];
+}
+
+function fileView(path) {
+  const f = D.files[path];
+  const main = f.symbols.filter((s) => s.kind === "function" || s.note), rest = f.symbols.filter((s) => !main.includes(s));
+  const row = (s) => h("button", {
+    id: "sym-" + s.id, class: "row" + (symbolChanged(symbols[s.id]) ? " changed" : "") + (state.symbol === s.id ? " selected" : ""),
+    on: { click: () => go({ symbol: s.id }) },
+  }, h("span", { class: "mono" }, display(s.name)), h("span", {}, s.note || h("span", { class: "muted" }, "—")), h("span", { class: "muted small" }, "L" + s.line));
+  return [h("h2", { class: "mono" }, path), h("p", {}, describe(f.summary)),
+    main.length ? h("div", { class: "list" }, main.map(row)) : h("p", { class: "muted" }, "No functions found in this file."),
+    rest.length ? h("details", { style: "margin-top:12px" }, h("summary", {}, `${plural(rest.length, "other item")} (types, constants…)`),
+      h("div", { class: "list", style: "margin-top:8px" }, rest.map(row))) : null];
+}
+
+function flowsView() {
+  if (!D.flows.length) return h("p", { class: "muted" }, "No flows yet. Ask your agent: “add a codemap flow for how a user signs up”.");
+  const flow = D.flows[state.flow] || D.flows[0];
+  const findSym = (st) => st.symbol && D.files[st.file]?.symbols.find((s) => display(s.name) === display(st.symbol));
+  return h("div", { class: "split" },
+    h("div", { class: "list" }, D.flows.map((fl, i) => h("button", { class: "row", style: "grid-template-columns:1fr",
+      "aria-pressed": String(fl === flow), on: { click: () => go({ flow: i }) } }, fl.name))),
+    h("div", {}, h("h2", {}, flow.name), h("p", { class: "muted" }, flow.summary || ""),
+      h("ol", { class: "steps" }, (flow.steps || []).map((st) => {
+        const s = findSym(st);
+        return h("li", {}, h("button", { class: "card", on: { click: () => (s ? openSymbol(s.id) : D.files[st.file] && openFile(st.file)) } },
+          st.text || "", h("div", { class: "muted small mono", style: "margin:4px 0 0 32px" },
+            [st.symbol && display(st.symbol), st.file].filter(Boolean).join(" · "))));
+      }))));
+}
+
+function issuesView() {
+  if (!allIssues.length) return h("p", { class: "muted" }, "No issues flagged.");
+  return h("div", { class: "list" }, allIssues.map((i) => h("button", { class: "row", on: { click: () => openFile(i.file) } },
+    h("span", {}, h("span", { class: "pill " + i.level }, i.level), " ", h("span", { class: "mono small" }, base(i.file) + (i.line ? ":" + i.line : ""))),
+    h("span", {}, i.text, i.fix ? h("div", { class: "muted small" }, "Fix: " + i.fix) : null), h("span", {}))));
+}
+
+function diffBlock(text) {
+  const cls = (l) => l.startsWith("@@") ? "hunk" : l.startsWith("+") && !l.startsWith("+++") ? "add" : l.startsWith("-") && !l.startsWith("---") ? "del" : "";
+  return h("pre", { class: "diff mono" }, text.split("\n").map((l) => h("span", { class: cls(l) }, l + "\n")));
+}
+
+function changesView() {
+  const entries = Object.entries(D.changed);
+  return [h("p", { class: "muted" }, D.meta.base ? `Changes since ${D.meta.base.slice(0, 8)} (the last map), including uncommitted work.` : "First map of a repo with no commits: every file counts as new."),
+    entries.length ? h("div", { class: "list" }, entries.map(([p, c]) => h("div", { class: "card changed", style: "cursor:default" },
+      h("div", { class: "title" }, fileLink(p), h("span", { class: "pill " + c.status }, c.status),
+        h("span", { class: "small" }, h("span", { class: "add" }, "+" + c.added), " ", h("span", { class: "del" }, "−" + c.removed))),
+      D.files[p].change_note ? h("div", { class: "note" }, D.files[p].change_note) : null,
+      h("p", { class: "muted" }, D.files[p].summary || ""),
+      c.diff ? h("details", {}, h("summary", {}, "Show the changed lines"), diffBlock(c.diff)) : null))) : h("p", {}, "Nothing changed since the last map."),
+    h("h3", {}, "Recent commits"),
+    D.commits.length ? h("div", { class: "list" }, D.commits.map((c) => h("details", { class: "card", style: "cursor:default" },
+      h("summary", {}, h("span", { class: "mono small" }, c.hash), " ", h("span", { class: "muted small" }, c.date), " ", c.subject),
+      h("ul", { class: "links" }, c.files.map((p) => h("li", {}, D.files[p] ? fileLink(p) : h("span", { class: "mono muted" }, p))))))) : h("p", { class: "muted" }, "No commits yet.")];
+}
+
+function searchView(q) {
+  const t = q.toLowerCase(), hit = (...xs) => xs.some((x) => (x || "").toLowerCase().includes(t)), out = [];
+  for (const f of D.features) if (hit(f.name, f.summary)) out.push(h("button", { class: "row", on: { click: () => { clearSearch(); go({ tab: "map", feature: f.name, file: null }); } } },
+    h("b", {}, f.name), h("span", {}, f.summary || ""), h("span", { class: "muted small" }, "feature")));
+  for (const [p, f] of Object.entries(D.files)) if (hit(p, f.summary)) out.push(h("button", { class: "row", on: { click: () => openFile(p) } },
+    h("span", { class: "mono" }, p), h("span", {}, f.summary || ""), h("span", { class: "muted small" }, "file")));
+  for (const s of Object.values(symbols)) if (hit(s.name, s.note)) out.push(h("button", { class: "row", on: { click: () => openSymbol(s.id) } },
+    h("span", { class: "mono" }, display(s.name)), h("span", {}, s.note || h("span", { class: "muted mono small" }, s.file)), h("span", { class: "muted small" }, s.kind)));
+  return [h("p", { class: "muted" }, plural(out.length, "result") + (out.length > 200 ? " (showing 200)" : "")), h("div", { class: "list" }, out.slice(0, 200))];
+}
+
+// ---- side panel ----
+const section = (title, items) => items.length ? [h("h3", {}, title), h("ul", { class: "links" }, items.map((x) => h("li", {}, x)))] : [];
+function panel() {
+  const s = state.symbol && symbols[state.symbol];
+  if (s) return [h("h2", { class: "mono" }, display(s.name)), h("div", { class: "muted small mono" }, `${s.file}:${s.line}`),
+    h("p", {}, describe(s.note)), symbolChanged(s) ? h("div", { class: "note" }, "Changed since the last map.") : null,
+    section("Calls", s.calls.filter((c) => symbols[c]).map(symLink)),
+    section("Called by", (usedBy[s.id] || []).map(symLink)),
+    h("h3", {}, "File"), fileLink(s.file)];
+  if (state.file) {
+    const f = D.files[state.file], lc = f.last_change;
+    return [h("h2", { class: "mono" }, base(state.file)), h("div", { class: "muted small mono" }, state.file),
+      h("p", {}, describe(f.summary)),
+      D.changed[state.file] ? h("div", { class: "note" }, f.change_note || "Changed since the last map.") : null,
+      lc ? [h("h3", {}, "Last commit"), h("div", { class: "small" }, h("span", { class: "mono" }, lc.hash), ` · ${lc.date} · ${lc.subject}`)] : null,
+      section("Issues", f.issues.map((i) => h("span", {}, h("span", { class: "pill " + i.level }, i.level), " ", i.line ? `L${i.line}: ` : "", i.text,
+        i.fix ? h("div", { class: "muted small" }, "Fix: " + i.fix) : null))),
+      section("Uses", f.uses.map(fileLink)),
+      section("Used by", (fileUsedBy[state.file] || []).map(fileLink))];
+  }
+  const nFn = Object.values(symbols).filter((x) => x.kind === "function").length;
+  const nDescribed = Object.values(D.files).filter((f) => f.summary).length;
+  return [h("h2", {}, D.meta.repo), h("p", { class: "muted" }, "Click a feature, then a file, then a function to see what it does and what it connects to."),
+    h("ul", { class: "links" }, h("li", {}, plural(D.features.length, "feature")),
+      h("li", {}, `${plural(Object.keys(D.files).length, "file")} (${nDescribed} described)`), h("li", {}, plural(nFn, "function")),
+      h("li", {}, plural(allIssues.length, "issue")), h("li", {}, plural(Object.keys(D.changed).length, "changed file"))),
+    h("p", { class: "muted small" }, `Mapped ${D.meta.scanned_at.replace("T", " ")} · green edge = changed since the last map`)];
+}
+
+function render() {
+  const tabs = [["map", "Map"], ["flows", `Flows (${D.flows.length})`], ["issues", `Issues (${allIssues.length})`], ["changes", `Changes (${Object.keys(D.changed).length})`]];
+  $("#tabs").replaceChildren(...tabs.map(([id, label]) => h("button", { role: "tab", "aria-selected": String(state.tab === id && !state.q),
+    on: { click: () => { clearSearch(); go({ tab: id }); } } }, label)));
+  const views = { map: mapView, flows: flowsView, issues: issuesView, changes: changesView };
+  $("#view").replaceChildren(...[state.q ? searchView(state.q) : views[state.tab]()].flat(Infinity).filter(Boolean));
+  $("#panel").replaceChildren(...[panel()].flat(Infinity).filter(Boolean));
+}
+
+$("#repo").textContent = D.meta.repo;
+$("#ref").textContent = [D.meta.branch, D.meta.commit && D.meta.commit.slice(0, 8)].filter(Boolean).join(" @ ");
+document.title = `Codemap · ${D.meta.repo}`;
+$("#q").addEventListener("input", (e) => go({ q: e.target.value.trim() }));
+$("#q").addEventListener("keydown", (e) => { if (e.key === "Escape") { clearSearch(); render(); } });
+
+// Live reload when served by `codemap.py serve` (file:// pages can't fetch). Keeps your place across reloads.
+const SAVED = "codemap-view:" + D.meta.repo;
+try { Object.assign(state, JSON.parse(sessionStorage.getItem(SAVED) || "{}"), { q: "" }); sessionStorage.removeItem(SAVED); } catch {}
+if (state.file && !D.files[state.file]) Object.assign(state, { file: null, symbol: null });
+if (state.symbol && !symbols[state.symbol]) state.symbol = null;
+if (location.protocol.startsWith("http")) {
+  let stamp = null;
+  setInterval(async () => {
+    try {
+      const now = await (await fetch("stamp.txt", { cache: "no-store" })).text();
+      if (stamp !== null && now !== stamp) {
+        try { sessionStorage.setItem(SAVED, JSON.stringify(state)); } catch {}
+        location.reload();
+      }
+      stamp = now;
+    } catch {}
+  }, 2000);
+}
+render();
+</script>
+</body>
+</html>

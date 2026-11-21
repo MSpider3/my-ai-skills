@@ -4683,6 +4683,13 @@
     "use_case": "- User asks to **review code quality**, **refactor** a file, or check if **AI changes degraded** maintainability - Before editing a **hotspot**, legacy module, or unfamiliar file - Before **commit** or **pull request** when you need a maintainability safeguard - After a large agent-written diff \u2014 verify Code Health did not regress"
   },
   {
+    "name": "codemap",
+    "path": "~/.claude/skills/codemap/SKILL.md",
+    "category": "Software Architecture, Quality & Refactoring",
+    "summary": "Interactive plain-English map of a codebase (features \u2192 files \u2192 functions, calls, flows, issues, git changes). graphify parses, git diffs, agent hooks refresh it with no AI; AI only adds short notes. Writes codemap/CODEMAP.md so agents can find files without reading the whole repo.",
+    "use_case": "- User says \"codemap\", \"map/visualize this codebase\", \"update the map\" - Understanding code an AI just wrote, or \"what did the AI change?\" - Finding issues and step-by-step flows in AI-written code - Viewing a live map inside VS Code / Antigravity (`codemap serve`) - Before exploring a repo that already has codemap/CODEMAP.md"
+  },
+  {
     "name": "config-gc",
     "path": "~/.claude/plugins/cache/ecc/ecc/2.2.3/skills/config-gc/SKILL.md",
     "category": "Software Architecture, Quality & Refactoring",
