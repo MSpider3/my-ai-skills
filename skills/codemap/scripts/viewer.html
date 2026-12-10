@@ -38,11 +38,15 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: v
 .muted { color: var(--muted); } .small { font-size: 13px; }
 .crumbs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
 .crumbs button { border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; padding: 0; }
+.toggle { display: inline-flex; gap: 6px; align-items: center; margin: 0 0 10px; color: var(--muted); cursor: pointer; font-size: 13px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
 .card { text-align: left; width: 100%; background: var(--card); color: var(--ink); border: 1px solid var(--line);
   border-radius: 12px; padding: 14px; font: inherit; cursor: pointer; display: block; }
 .card:hover, .row:hover { border-color: var(--accent); }
+/* Edge halos: red = high-severity issue, amber = any other issue or warning. Green edge = changed. */
 .card.changed, .row.changed { border-left: 4px solid var(--green); }
+.card.halo-high { box-shadow: inset 4px 0 0 var(--red); }
+.card.halo-warn { box-shadow: inset 4px 0 0 var(--amber); }
 .card .title { font-weight: 600; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }
 .card p { margin: 6px 0 0; }
 .list { display: flex; flex-direction: column; gap: 6px; }
@@ -55,7 +59,10 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: v
 .pill { font-size: 12px; border-radius: 999px; padding: 1px 8px; white-space: nowrap; font-weight: 500; }
 .pill.high { background: var(--red-bg); color: var(--red); } .pill.medium { background: var(--amber-bg); color: var(--amber); }
 .pill.low { background: var(--code-bg); color: var(--muted); } .pill.new, .pill.modified { background: var(--green-bg); color: var(--green); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.chip { border: 0; font: inherit; font-size: 12px; cursor: pointer; border-radius: 999px; padding: 2px 10px; }
 .note { background: var(--green-bg); color: var(--ink); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+.io { background: var(--code-bg); border-radius: 8px; padding: 8px 10px; margin: 8px 0; overflow-wrap: anywhere; }
 .link { border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; padding: 0; text-align: left; overflow-wrap: anywhere; }
 ul.links { list-style: none; padding: 0; margin: 0; } ul.links li { padding: 2px 0; }
 pre.diff { background: var(--code-bg); border-radius: 8px; padding: 10px; overflow: auto; max-height: 460px; margin: 8px 0 0; }
@@ -81,7 +88,7 @@ details summary { cursor: pointer; color: var(--accent); }
 "use strict";
 // Everything from DATA is inserted as text nodes, never as HTML: notes are written by an LLM, diffs come from code.
 const D = DATA, $ = (s) => document.querySelector(s);
-const state = { tab: "map", feature: null, file: null, symbol: null, flow: 0, q: "" };
+const state = { tab: "map", feature: null, file: null, symbol: null, flow: 0, q: "", showPlumbing: false };
 
 function h(tag, props, ...kids) {
   const el = document.createElement(tag);
@@ -119,6 +126,15 @@ const ORDER = { high: 0, medium: 1, low: 2 };
 const allIssues = Object.entries(D.files).flatMap(([path, f]) => f.issues.map((i) => ({ ...i, file: path })))
   .sort((a, b) => ORDER[a.level] - ORDER[b.level]);
 
+// Plumbing (barrels, types, generated, tests) stays hidden until the user asks for it.
+const hiddenFile = (p) => !!D.files[p].plumbing && !state.showPlumbing;
+const visible = (paths) => paths.filter((p) => !hiddenFile(p));
+const haloOf = (paths) => {
+  const issues = paths.flatMap((p) => D.files[p].issues);
+  return issues.some((i) => i.level === "high") ? " halo-high" : issues.length ? " halo-warn" : "";
+};
+const domainOf = (feat) => feat.domain || "Other";
+
 const display = (name) => name.replace(/^\./, "");
 const base = (p) => p.split("/").pop(), dir = (p) => p.includes("/") ? p.slice(0, p.lastIndexOf("/") + 1) : "";
 function pills(paths) {
@@ -142,29 +158,66 @@ const fileLink = (p) => h("button", { class: "link mono", on: { click: () => ope
 const symLink = (id) => h("button", { class: "link mono", on: { click: () => openSymbol(id) } },
   display(symbols[id].name), h("span", { class: "muted" }, "  " + base(symbols[id].file)));
 const describe = (text) => text || h("span", { class: "muted" }, "No description yet");
+// "path/file.ts::name()" (bridges) or "path/file.ts:48" (failure paths) -> a link to the symbol or file.
+function refSymbol(ref) {
+  const [file, name = ""] = ref.split("::");
+  return Object.values(symbols).find((s) => s.file === file && display(s.name) === display(name));
+}
+function refLink(ref) {
+  const s = refSymbol(ref), file = ref.split(":")[0];
+  if (s) return h("button", { class: "link mono", on: { click: () => openSymbol(s.id) } }, ref);
+  if (D.files[file]) return h("button", { class: "link mono", on: { click: () => openFile(file) } }, ref);
+  return h("span", { class: "mono" }, ref);
+}
 
 // ---- views ----
+function plumbingToggle() {
+  const n = Object.values(D.files).filter((f) => f.plumbing).length;
+  return n ? h("label", { class: "toggle" }, h("input", { type: "checkbox", checked: state.showPlumbing,
+    on: { change: (e) => go({ showPlumbing: e.target.checked }) } }), `Show plumbing (${plural(n, "file")})`) : null;
+}
+function startHere() {
+  const ids = Object.entries(D.files).filter(([, f]) => !f.plumbing)
+    .flatMap(([, f]) => f.symbols.filter((s) => s.entry).map((s) => s.id));
+  return ids.length ? [h("h3", {}, "Start here · nothing else calls these"), h("ul", { class: "links" }, ids.map((id) => h("li", {}, symLink(id))))] : [];
+}
+function domainGroups(feats) {
+  const groups = new Map();
+  for (const feat of feats) groups.set(domainOf(feat), [...(groups.get(domainOf(feat)) || []), feat]);
+  return [...groups];
+}
+function featureCard(feat) {
+  const files = visible(feat.files);
+  return h("button", { class: "card" + (files.some((p) => D.changed[p]) ? " changed" : "") + haloOf(files),
+    on: { click: () => go({ feature: feat.name }) } },
+    h("div", { class: "title" }, feat.name, pills(files)),
+    h("p", {}, feat.pitch || feat.summary || ""),
+    h("p", { class: "muted small" }, plural(files.length, "file")));
+}
+function fileCard(p) {
+  const f = D.files[p], nFn = f.symbols.filter((s) => s.kind === "function").length;
+  return h("button", { class: "card" + (D.changed[p] ? " changed" : "") + haloOf([p]), on: { click: () => go({ file: p, symbol: null }) } },
+    h("div", { class: "title" }, h("span", { class: "mono" }, base(p)), pills([p])),
+    h("div", { class: "muted small mono" }, dir(p)),
+    h("p", {}, describe(f.summary)),
+    h("p", { class: "muted small" }, `${plural(nFn, "function")} · ${f.lines} lines`));
+}
+
 function mapView() {
   const crumbs = h("div", { class: "crumbs" }, h("button", { on: { click: () => go({ feature: null, file: null, symbol: null }) } }, "All features"));
   if (state.feature) crumbs.append("›", h("button", { on: { click: () => go({ file: null, symbol: null }) } }, state.feature));
   if (state.file) return [crumbs, crumbs.append("›", h("span", { class: "mono" }, base(state.file))) && null, fileView(state.file)];
   if (state.feature) {
     const feat = D.features.find((f) => f.name === state.feature) || { name: state.feature, files: [] };
-    return [crumbs, h("h2", {}, feat.name), h("p", { class: "muted" }, feat.summary || ""),
-      h("div", { class: "grid" }, feat.files.map((p) => {
-        const f = D.files[p], nFn = f.symbols.filter((s) => s.kind === "function").length;
-        return h("button", { class: "card" + (D.changed[p] ? " changed" : ""), on: { click: () => go({ file: p, symbol: null }) } },
-          h("div", { class: "title" }, h("span", { class: "mono" }, base(p)), pills([p])),
-          h("div", { class: "muted small mono" }, dir(p)),
-          h("p", {}, describe(f.summary)),
-          h("p", { class: "muted small" }, `${plural(nFn, "function")} · ${f.lines} lines`));
-      }))];
+    return [crumbs, h("h2", {}, feat.name), h("p", { class: "muted" }, feat.pitch || feat.summary || ""),
+      feat.domain ? h("p", { class: "muted small" }, "Domain: " + feat.domain) : null, plumbingToggle(),
+      h("div", { class: "grid" }, visible(feat.files).map(fileCard))];
   }
-  return [crumbs, h("div", { class: "grid" }, D.features.map((feat) =>
-    h("button", { class: "card" + (feat.files.some((p) => D.changed[p]) ? " changed" : ""), on: { click: () => go({ feature: feat.name }) } },
-      h("div", { class: "title" }, feat.name, pills(feat.files)),
-      h("p", {}, feat.summary || ""),
-      h("p", { class: "muted small" }, plural(feat.files.length, "file")))))];
+  // Level 0 (domains) -> level 1 (features); a domain heading only appears when features have domains.
+  const groups = domainGroups(D.features), named = groups.some(([name]) => name !== "Other");
+  return [crumbs, plumbingToggle(), startHere(), groups.map(([name, feats]) => [
+    named ? h("h3", {}, `${name} · ${plural(feats.length, "feature")}`) : null,
+    h("div", { class: "grid" }, feats.map(featureCard))])];
 }
 
 function fileView(path) {
@@ -181,10 +234,13 @@ function fileView(path) {
 }
 
 function flowsView() {
-  if (!D.flows.length) return h("p", { class: "muted" }, "No flows yet. Ask your agent: “add a codemap flow for how a user signs up”.");
+  const bridges = D.bridges.length ? [h("h3", {}, "Cross-language links"), h("div", { class: "list" },
+    D.bridges.map((b) => h("div", { class: "row", style: "grid-template-columns:1fr" },
+      h("span", {}, refLink(b.from), " → ", refLink(b.to)), h("span", { class: "muted small" }, "via " + b.via))))] : null;
+  if (!D.flows.length) return [h("p", { class: "muted" }, "No flows yet. Ask your agent: “add a codemap flow for how a user signs up”."), bridges];
   const flow = D.flows[state.flow] || D.flows[0];
   const findSym = (st) => st.symbol && D.files[st.file]?.symbols.find((s) => display(s.name) === display(st.symbol));
-  return h("div", { class: "split" },
+  return [h("div", { class: "split" },
     h("div", { class: "list" }, D.flows.map((fl, i) => h("button", { class: "row", style: "grid-template-columns:1fr",
       "aria-pressed": String(fl === flow), on: { click: () => go({ flow: i }) } }, fl.name))),
     h("div", {}, h("h2", {}, flow.name), h("p", { class: "muted" }, flow.summary || ""),
@@ -193,14 +249,29 @@ function flowsView() {
         return h("li", {}, h("button", { class: "card", on: { click: () => (s ? openSymbol(s.id) : D.files[st.file] && openFile(st.file)) } },
           st.text || "", h("div", { class: "muted small mono", style: "margin:4px 0 0 32px" },
             [st.symbol && display(st.symbol), st.file].filter(Boolean).join(" · "))));
-      }))));
+      })),
+      (flow.failure_paths || []).length ? [h("h3", {}, "If it breaks"), h("div", { class: "list" }, flow.failure_paths.map((fp) =>
+        h("div", { class: "card", style: "cursor:default" }, h("b", {}, fp.symptom),
+          h("div", { class: "small" }, "Start at ", refLink(fp.origin), " — " + fp.why))))] : null)), bridges];
 }
 
 function issuesView() {
-  if (!allIssues.length) return h("p", { class: "muted" }, "No issues flagged.");
-  return h("div", { class: "list" }, allIssues.map((i) => h("button", { class: "row", on: { click: () => openFile(i.file) } },
+  if (!allIssues.length) return h("p", { class: "muted" }, "No issues or warnings flagged.");
+  // Radar: group by feature so each area shows its own count, worst first.
+  const byFeature = new Map(D.features.map((f) => [f.name, []]));
+  for (const i of allIssues) {
+    const key = featureOf[i.file] || "Ungrouped";
+    if (!byFeature.has(key)) byFeature.set(key, []);
+    byFeature.get(key).push(i);
+  }
+  const groups = [...byFeature].filter(([, list]) => list.length);
+  const chip = ([name, list]) => h("button", { class: "chip " + (list.some((i) => i.level === "high") ? "high" : list.length ? "medium" : "low"),
+    on: { click: () => go({ tab: "map", feature: name === "Ungrouped" ? null : name, file: null, symbol: null }) } }, `${name}: ${list.length}`);
+  const issueRow = (i) => h("button", { class: "row", on: { click: () => openFile(i.file) } },
     h("span", {}, h("span", { class: "pill " + i.level }, i.level), " ", h("span", { class: "mono small" }, base(i.file) + (i.line ? ":" + i.line : ""))),
-    h("span", {}, i.text, i.fix ? h("div", { class: "muted small" }, "Fix: " + i.fix) : null), h("span", {}))));
+    h("span", {}, i.text, i.fix ? h("div", { class: "muted small" }, "Fix: " + i.fix) : null), h("span", {}));
+  return [h("div", { class: "chips" }, [...byFeature].map(chip)),
+    groups.map(([name, list]) => [h("h3", {}, name), h("div", { class: "list" }, list.map(issueRow))])];
 }
 
 function diffBlock(text) {
@@ -225,46 +296,56 @@ function changesView() {
 
 function searchView(q) {
   const t = q.toLowerCase(), hit = (...xs) => xs.some((x) => (x || "").toLowerCase().includes(t)), out = [];
-  for (const f of D.features) if (hit(f.name, f.summary)) out.push(h("button", { class: "row", on: { click: () => { clearSearch(); go({ tab: "map", feature: f.name, file: null }); } } },
-    h("b", {}, f.name), h("span", {}, f.summary || ""), h("span", { class: "muted small" }, "feature")));
-  for (const [p, f] of Object.entries(D.files)) if (hit(p, f.summary)) out.push(h("button", { class: "row", on: { click: () => openFile(p) } },
+  for (const f of D.features) if (hit(f.name, f.summary, f.pitch)) out.push(h("button", { class: "row", on: { click: () => { clearSearch(); go({ tab: "map", feature: f.name, file: null }); } } },
+    h("b", {}, f.name), h("span", {}, f.pitch || f.summary || ""), h("span", { class: "muted small" }, "feature")));
+  for (const [p, f] of Object.entries(D.files)) if (!hiddenFile(p) && hit(p, f.summary)) out.push(h("button", { class: "row", on: { click: () => openFile(p) } },
     h("span", { class: "mono" }, p), h("span", {}, f.summary || ""), h("span", { class: "muted small" }, "file")));
-  for (const s of Object.values(symbols)) if (hit(s.name, s.note)) out.push(h("button", { class: "row", on: { click: () => openSymbol(s.id) } },
+  for (const s of Object.values(symbols)) if (!hiddenFile(s.file) && hit(s.name, s.note)) out.push(h("button", { class: "row", on: { click: () => openSymbol(s.id) } },
     h("span", { class: "mono" }, display(s.name)), h("span", {}, s.note || h("span", { class: "muted mono small" }, s.file)), h("span", { class: "muted small" }, s.kind)));
   return [h("p", { class: "muted" }, plural(out.length, "result") + (out.length > 200 ? " (showing 200)" : "")), h("div", { class: "list" }, out.slice(0, 200))];
 }
 
 // ---- side panel ----
 const section = (title, items) => items.length ? [h("h3", {}, title), h("ul", { class: "links" }, items.map((x) => h("li", {}, x)))] : [];
-function panel() {
-  const s = state.symbol && symbols[state.symbol];
-  if (s) return [h("h2", { class: "mono" }, display(s.name)), h("div", { class: "muted small mono" }, `${s.file}:${s.line}`),
-    h("p", {}, describe(s.note)), symbolChanged(s) ? h("div", { class: "note" }, "Changed since the last map.") : null,
+function symbolPanel(s) {
+  const steps = s.logic_steps || [];
+  return [h("h2", { class: "mono" }, display(s.name)), h("div", { class: "muted small mono" }, `${s.file}:${s.line}`),
+    h("p", {}, describe(s.note)), s.pitch ? h("p", { class: "small" }, s.pitch) : null,
+    s.in || s.out ? h("div", { class: "io small" }, h("b", {}, "IN "), s.in || "—", "   →   ", h("b", {}, "OUT "), s.out || "—") : null,
+    symbolChanged(s) ? h("div", { class: "note" }, "Changed since the last map.") : null,
+    steps.length ? [h("h3", {}, "How it works"), h("ol", { class: "steps" }, steps.map((st) =>
+      h("li", {}, h("div", { class: "card", style: "cursor:default" }, st.text,
+        h("div", { class: "muted small mono" }, `L${st.lines[0]}–${st.lines[1]} · ${st.kind}`)))))] : null,
     section("Calls", s.calls.filter((c) => symbols[c]).map(symLink)),
     section("Called by", (usedBy[s.id] || []).map(symLink)),
     h("h3", {}, "File"), fileLink(s.file)];
-  if (state.file) {
-    const f = D.files[state.file], lc = f.last_change;
-    return [h("h2", { class: "mono" }, base(state.file)), h("div", { class: "muted small mono" }, state.file),
-      h("p", {}, describe(f.summary)),
-      D.changed[state.file] ? h("div", { class: "note" }, f.change_note || "Changed since the last map.") : null,
-      lc ? [h("h3", {}, "Last commit"), h("div", { class: "small" }, h("span", { class: "mono" }, lc.hash), ` · ${lc.date} · ${lc.subject}`)] : null,
-      section("Issues", f.issues.map((i) => h("span", {}, h("span", { class: "pill " + i.level }, i.level), " ", i.line ? `L${i.line}: ` : "", i.text,
-        i.fix ? h("div", { class: "muted small" }, "Fix: " + i.fix) : null))),
-      section("Uses", f.uses.map(fileLink)),
-      section("Used by", (fileUsedBy[state.file] || []).map(fileLink))];
-  }
+}
+function filePanel(path) {
+  const f = D.files[path], lc = f.last_change;
+  return [h("h2", { class: "mono" }, base(path)), h("div", { class: "muted small mono" }, path),
+    h("p", {}, describe(f.summary)),
+    D.changed[path] ? h("div", { class: "note" }, f.change_note || "Changed since the last map.") : null,
+    lc ? [h("h3", {}, "Last commit"), h("div", { class: "small" }, h("span", { class: "mono" }, lc.hash), ` · ${lc.date} · ${lc.subject}`)] : null,
+    section("Issues", f.issues.map((i) => h("span", {}, h("span", { class: "pill " + i.level }, i.level), " ", i.line ? `L${i.line}: ` : "", i.text,
+      i.fix ? h("div", { class: "muted small" }, "Fix: " + i.fix) : null))),
+    section("Uses", f.uses.map(fileLink)),
+    section("Used by", (fileUsedBy[path] || []).map(fileLink))];
+}
+function panel() {
+  const s = state.symbol && symbols[state.symbol];
+  if (s) return symbolPanel(s);
+  if (state.file) return filePanel(state.file);
   const nFn = Object.values(symbols).filter((x) => x.kind === "function").length;
   const nDescribed = Object.values(D.files).filter((f) => f.summary).length;
   return [h("h2", {}, D.meta.repo), h("p", { class: "muted" }, "Click a feature, then a file, then a function to see what it does and what it connects to."),
     h("ul", { class: "links" }, h("li", {}, plural(D.features.length, "feature")),
       h("li", {}, `${plural(Object.keys(D.files).length, "file")} (${nDescribed} described)`), h("li", {}, plural(nFn, "function")),
       h("li", {}, plural(allIssues.length, "issue")), h("li", {}, plural(Object.keys(D.changed).length, "changed file"))),
-    h("p", { class: "muted small" }, `Mapped ${D.meta.scanned_at.replace("T", " ")} · green edge = changed since the last map`)];
+    h("p", { class: "muted small" }, `Mapped ${D.meta.scanned_at.replace("T", " ")} · red edge = high-severity issue, amber = other issue or warning, green = changed since the last map`)];
 }
 
 function render() {
-  const tabs = [["map", "Map"], ["flows", `Flows (${D.flows.length})`], ["issues", `Issues (${allIssues.length})`], ["changes", `Changes (${Object.keys(D.changed).length})`]];
+  const tabs = [["map", "Map"], ["flows", `Flows (${D.flows.length})`], ["issues", `Radar (${allIssues.length})`], ["changes", `AI changes (${Object.keys(D.changed).length})`]];
   $("#tabs").replaceChildren(...tabs.map(([id, label]) => h("button", { role: "tab", "aria-selected": String(state.tab === id && !state.q),
     on: { click: () => { clearSearch(); go({ tab: id }); } } }, label)));
   const views = { map: mapView, flows: flowsView, issues: issuesView, changes: changesView };

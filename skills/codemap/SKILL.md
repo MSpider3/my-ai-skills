@@ -167,6 +167,12 @@ Whenever you create or modify code files in a repo containing `codemap/`:
 feature with its files, functions and logic recipes, **cross-language links**, **flows and where they break**,
 the issues (AI plus automatic), and the changed files. Read it first to find the right files, then open only those.
 
+The page (`index.html`) groups features by domain when they have one, and shows **Start here** entry points on the
+Map tab. Plumbing files stay hidden until **Show plumbing** is ticked. Cards get a red edge for high-severity issues
+and an amber edge for other issues or warnings. **Radar** groups all issues and warnings by feature. A symbol's side
+panel shows its pitch, IN and OUT, and numbered logic steps. **Flows** shows each flow's "If it breaks" failure paths
+and the cross-language links.
+
 ## Files (in `<repo>/codemap/`, which ignores itself in git)
 
 `scan.json` (parser output and warnings) · `notes.json` (AI notes, editable) · `notes/` (inbox for new notes) ·
