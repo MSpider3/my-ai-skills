@@ -19,9 +19,12 @@ import subprocess
 import sys
 import threading
 import time
+from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))  # checks.py sits next to this file
+import checks  # noqa: E402
 OUT_DIR = "codemap"
 DATA_EXTS = {".json", ".yaml", ".yml"}  # graphify parses these, but they are data, not code
 DIFF_LINE_CAP = 400
@@ -38,6 +41,9 @@ SIG_LOOKAHEAD = 12  # max lines a multi-line signature may span before we stop l
 MD_FUNCS_PER_FILE = 8
 WATCH_INTERVAL = 2.0
 DEFAULT_PORT = 8765
+SYMBOL_DETAIL = ("pitch", "in", "out", "logic_steps")  # optional per-function fields beyond the one-line note
+STEP_KINDS = {"check", "loop", "io", "step"}
+REPORT_CAP = 20  # most must-fix lines `auto` prints per turn
 
 
 def git(root, *args, check=True):
@@ -217,17 +223,18 @@ def parse(root, files):
 
 def history(root, has_commits):
     if not has_commits:
-        return [], {}
+        return [], {}, Counter()
     out = git(root, "log", f"-n{HISTORY_DEPTH}", "--date=short", "--name-only", "--format=\x1e%h\x1f%ad\x1f%s")
-    commits, last_change = [], {}
+    commits, last_change, touches = [], {}, Counter()
     for block in out.split("\x1e")[1:]:
         head, *paths = block.strip("\n").split("\n")
         h, date, subject = head.split("\x1f", 2)
         commit = {"hash": h, "date": date, "subject": subject, "files": [p for p in paths if p]}
         commits.append(commit)
+        touches.update(commit["files"])
         for p in commit["files"]:
             last_change.setdefault(p, {k: commit[k] for k in ("hash", "date", "subject")})
-    return commits[:RECENT_COMMITS], last_change
+    return commits[:RECENT_COMMITS], last_change, touches
 
 
 def changes(root, base, files):
@@ -255,7 +262,15 @@ def write_todo(out, scan):
         tag = "  [changed]" if path in scan["changed"] else ""
         lines.append(f"\n{path}{tag}")
         lines += [f"  L{s['line']} {s['name']}" for s in scan["files"][path]["symbols"]]
+        lines += [f"  ! {w['text']}" + (f" (L{w['line']})" if w["line"] else "") for w in scan["files"][path]["warnings"]]
     (out / "todo.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def add_hub_scores(info, touches):
+    """Hub score = files this one imports + files that import it + recent commits touching it. Biggest hubs first."""
+    incoming = Counter(d for data in info.values() for d in data["uses"])
+    for f, data in info.items():
+        data["hub"] = len(data["uses"]) + incoming[f] + touches[f]
 
 
 def scan(root, since=None, pathspecs=(), keep_base=False):
@@ -271,23 +286,28 @@ def scan(root, since=None, pathspecs=(), keep_base=False):
         sys.exit("No code files found (codemap maps files git tracks, plus untracked files that aren't ignored).")
     stamp = fingerprint(root, files)
     parsed = parse(root, files)
-    commits, last_change = history(root, head is not None)
+    commits, last_change, touches = history(root, head is not None)
     notes = load_json(out / "notes.json", {}).get("files", {})
-    info = {}
+    info, sources = {}, {}
     for f in files:
         data = (root / f).read_bytes()
-        lines = data.decode("utf-8", errors="ignore").splitlines()
+        sources[f] = data.decode("utf-8", errors="ignore")
+        lines = sources[f].splitlines()
         for sym in parsed[f]["symbols"]:
             sym["doc"] = symbol_doc(lines, sym["line"]) if sym["line"] else ""
         info[f] = {"hash": hashlib.sha1(data).hexdigest(), "lines": len(lines), "doc": file_doc(lines),
                    "last_change": last_change.get(f), **parsed[f]}
+    checks.analyze(info, sources, {f: info[f]["uses"] for f in files})
+    add_hub_scores(info, touches)
+    todo = [f for f in files if not info[f]["plumbing"] and notes.get(f, {}).get("_hash") != info[f]["hash"]]
+    todo.sort(key=lambda f: (-info[f]["hub"], f))
     result = {
         "repo": root.name,
         "branch": git(root, "branch", "--show-current", check=False).strip(),
         "commit": head, "base": base, "paths": list(pathspecs), "fingerprint": stamp,
         "scanned_at": datetime.datetime.now().isoformat(timespec="seconds"),
         "files": info, "changed": changes(root, base, files), "commits": commits,
-        "todo": [f for f in files if notes.get(f, {}).get("_hash") != info[f]["hash"]],
+        "todo": todo,
     }
     write_json(out / "scan.json", result)
     write_todo(out, result)
@@ -297,6 +317,28 @@ def scan(root, since=None, pathspecs=(), keep_base=False):
 
 
 # ---------- build ----------
+
+def record_ok(item, keys):
+    """Every key is a non-empty string (bridges and failure paths)."""
+    return isinstance(item, dict) and all(isinstance(item.get(k), str) and item[k] for k in keys)
+
+
+def step_ok(step):
+    lines = step.get("lines") if isinstance(step, dict) else None
+    return (isinstance(step, dict) and step.get("kind") in STEP_KINDS and record_ok(step, ("text",))
+            and isinstance(lines, list) and len(lines) == 2 and all(isinstance(n, int) for n in lines))
+
+
+def symbol_ok(value):
+    """A symbol's note is text, or an object with text/pitch/in/out and optional logic_steps."""
+    if isinstance(value, str):
+        return True
+    if not isinstance(value, dict):
+        return False
+    steps = value.get("logic_steps", [])
+    return (all(isinstance(value.get(k, ""), str) for k in ("text", "pitch", "in", "out"))
+            and isinstance(steps, list) and all(step_ok(s) for s in steps))
+
 
 def check_batch(path, batch):
     """Notes are written by an LLM: reject shapes the viewer can't render, naming the file."""
@@ -312,8 +354,8 @@ def check_batch(path, batch):
     for p, note in batch.get("files", {}).items():
         if not isinstance(note, dict) or not isinstance(note.get("symbols", {}), dict):
             bad(f'files["{p}"] must be an object, and its "symbols" an object of name -> text')
-        if not all(text(v) for v in note.get("symbols", {}).values()):
-            bad(f'files["{p}"].symbols values must be text')
+        if not all(symbol_ok(v) for v in note.get("symbols", {}).values()):
+            bad(f'files["{p}"].symbols values must be text or {{"text", "pitch", "in", "out", "logic_steps"}} objects')
         if not all(text(note.get(k, "")) for k in ("summary", "change_note")):
             bad(f'files["{p}"].summary and .change_note must be text')
         issues = note.get("issues", [])
@@ -334,12 +376,22 @@ def check_batch(path, batch):
         if not isinstance(steps, list) or not all(
                 isinstance(s, dict) and all(text(s.get(k, "")) for k in ("file", "symbol", "text")) for s in steps):
             bad(f'flow "{flow["name"]}" needs "steps" as a list of {{"file", "symbol", "text"}}')
+        paths = flow.get("failure_paths", [])
+        if not (isinstance(paths, list) and all(record_ok(p, ("symptom", "origin", "why")) for p in paths)):
+            bad(f'flow "{flow["name"]}" needs "failure_paths" as a list of {{"symptom", "origin", "why"}}')
+    bridges = batch.get("bridges", [])
+    if not (isinstance(bridges, list) and all(record_ok(b, ("from", "to", "via")) for b in bridges)):
+        bad('"bridges" must be a list of {"from", "to", "via"} text')
+
+
+def merge_by(old, new, key):
+    merged = {key(x): x for x in old}
+    merged.update({key(x): x for x in new})
+    return list(merged.values())
 
 
 def merge_by_name(old, new):
-    merged = {x["name"]: x for x in old}
-    merged.update({x["name"]: x for x in new})
-    return list(merged.values())
+    return merge_by(old, new, lambda x: x["name"])
 
 
 def merge_notes(out, scan):
@@ -359,6 +411,7 @@ def merge_notes(out, scan):
             notes["files"][p] = merged
         for key in ("features", "flows"):
             notes[key] = merge_by_name(notes.get(key, []), batch.get(key, []))
+        notes["bridges"] = merge_by(notes.get("bridges", []), batch.get("bridges", []), lambda b: (b["from"], b["to"]))
     # Keep notes for files outside a folder-limited scan; drop only files that are gone from disk.
     root = out.parent
     exists = functools.lru_cache(maxsize=None)(lambda p: p in scan["files"] or (root / p).is_file())
@@ -369,6 +422,7 @@ def merge_notes(out, scan):
     notes["features"] = [f for f in ({**f, "files": [p for p in f.get("files", []) if exists(p)]}
                                      for f in notes.get("features", [])) if f["files"]]
     notes.setdefault("flows", [])
+    notes.setdefault("bridges", [])
     write_json(out / "notes.json", notes)
     for path in batches:
         path.unlink(missing_ok=True)  # safe: already merged into notes.json, which was written above
@@ -379,26 +433,56 @@ def folder_of(path):
     return "/".join(path.split("/")[:-1][:2]) or "(top level)"
 
 
+def symbol_view(sym, value):
+    """A symbol's AI value is text, or an object with pitch/in/out/logic_steps. The viewer reads `note`."""
+    detail = value if isinstance(value, dict) else {"text": value or ""}
+    note = detail.get("text") or detail.get("pitch") or sym.get("doc", "")
+    return {**sym, "note": note, **{k: detail[k] for k in SYMBOL_DETAIL if k in detail}}
+
+
 def page_data(scan, notes):
     """AI notes win; otherwise fall back to the code's own doc comments, so the map is useful with zero AI."""
     files = {}
     for p, info in scan["files"].items():
         note = notes["files"].get(p, {})
         sym_notes = note.get("symbols", {})
-        files[p] = {**info, "summary": note.get("summary") or info.get("doc", ""), "issues": note.get("issues", []),
-                    "change_note": note.get("change_note", ""),
-                    "symbols": [{**s, "note": sym_notes.get(s["name"]) or s.get("doc", "")} for s in info["symbols"]]}
+        auto = [{"line": w["line"], "level": w["level"], "text": w["text"], "fix": w["fix"]} for w in info["warnings"]]
+        files[p] = {**info, "summary": note.get("summary") or info.get("doc", ""),
+                    "issues": note.get("issues", []) + auto, "change_note": note.get("change_note", ""),
+                    "symbols": [symbol_view(s, sym_notes.get(s["name"])) for s in info["symbols"]]}
     features = [f for f in ({**f, "files": [p for p in f["files"] if p in files]} for f in notes["features"]) if f["files"]]
     grouped = {p for f in features for p in f["files"]}
     by_folder = {}
     for p in files:
-        if p not in grouped:
+        if p not in grouped and not files[p]["plumbing"]:  # plumbing stays out of the folder groups
             by_folder.setdefault(folder_of(p), []).append(p)
     for folder, paths in sorted(by_folder.items()):
         features.append({"name": folder, "summary": f"Files in {folder}/ (grouped by folder)", "files": paths, "auto": True})
     meta = {k: scan[k] for k in ("repo", "branch", "commit", "base", "scanned_at")}
     return {"meta": meta, "files": files, "features": features, "flows": notes["flows"],
-            "changed": scan["changed"], "commits": scan["commits"]}
+            "changed": scan["changed"], "commits": scan["commits"], "bridges": notes.get("bridges", [])}
+
+
+def section(title, lines):
+    return [f"## {title}", "", *lines, ""] if lines else []
+
+
+def flow_lines(flows):
+    out = []
+    for flow in flows:
+        out.append(f"- **{flow['name']}**" + (f" — {flow['summary']}" if flow.get("summary") else ""))
+        out += [f"  - If {fp['symptom']}: check `{fp['origin']}` — {fp['why']}" for fp in flow.get("failure_paths", [])]
+    return out
+
+
+def logic_lines(symbols):
+    out = []
+    for s in symbols:
+        if s.get("logic_steps"):
+            out.append(f"  - `{s['name']}` logic:")
+            out += [f"    {i}. {st['text']} (L{st['lines'][0]}–{st['lines'][1]})"
+                    for i, st in enumerate(s["logic_steps"], 1)]
+    return out
 
 
 def codemap_md(data):
@@ -407,15 +491,22 @@ def codemap_md(data):
     out = [f"# Codemap: {m['repo']}", "",
            f"Auto-generated {m['scanned_at']} at commit {(m['commit'] or 'none')[:8]}. Do not edit; open index.html for the "
            "interactive map. Use this file to find the right files before reading code.", ""]
+    entries = [f"- `{p}` · {s['name']}" for p, f in data["files"].items() if not f["plumbing"]
+               for s in f["symbols"] if s.get("entry")]
+    out += section("Start here (nothing else calls these)", entries)
     for feat in data["features"]:
-        out += [f"## {feat['name']}", feat.get("summary", ""), ""]
+        head = f"## {feat['name']}" + (f" · {feat['domain']}" if feat.get("domain") else "")
+        out += [head, feat.get("pitch") or feat.get("summary", ""), ""]
         for p in feat["files"]:
             f = data["files"][p]
             fns = [s["name"].lstrip(".") for s in f["symbols"] if s["kind"] == "function"]
             more = f" (+{len(fns) - MD_FUNCS_PER_FILE})" if len(fns) > MD_FUNCS_PER_FILE else ""
             fn_text = f" · fns: {', '.join(fns[:MD_FUNCS_PER_FILE])}{more}" if fns else ""
             out.append(f"- `{p}`" + (f" — {f['summary']}" if f["summary"] else "") + fn_text)
+            out += logic_lines(f["symbols"])
         out.append("")
+    out += section("Cross-language links", [f"- `{b['from']}` → `{b['to']}` via {b['via']}" for b in data["bridges"]])
+    out += section("Flows and where they break", flow_lines(data["flows"]))
     issues = [(p, i) for p, f in data["files"].items() for i in f["issues"]]
     if issues:
         out += ["## Issues", ""] + [f"- [{i['level']}] `{p}{':' + str(i['line']) if i.get('line') else ''}` — {i['text']}"
@@ -473,11 +564,21 @@ def refresh_if_changed(root):
     return True
 
 
+def report_must_fix(root):
+    """Prints the warnings an agent should fix before ending its turn (changed files only)."""
+    scan_data = load_json(root / OUT_DIR / "scan.json", {})
+    hits = [(p, w) for p in scan_data.get("changed", {})
+            for w in scan_data.get("files", {}).get(p, {}).get("warnings", []) if w["kind"] in checks.MUST_FIX]
+    for p, w in hits[:REPORT_CAP]:
+        print(f"codemap: {p}:{w['line']} {w['text']}. Fix: {w['fix']}", file=sys.stderr)
+
+
 def auto(root):
     """For agent hooks: refresh the map with no AI. Must never fail the hook."""
     try:
         if (root / OUT_DIR / "scan.json").exists():
             refresh_if_changed(root)
+            report_must_fix(root)
     except (SystemExit, Exception) as e:  # noqa: BLE001 - report, never break the agent's turn
         print(f"codemap auto skipped: {e}", file=sys.stderr)
 

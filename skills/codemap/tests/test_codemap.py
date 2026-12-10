@@ -1,5 +1,7 @@
 """Run with graphify's Python:  $(head -1 $(which graphify) | tr -d '#!') -m unittest discover -s tests"""
+import contextlib
 import importlib.util
+import io
 import json
 import subprocess
 import tempfile
@@ -216,6 +218,78 @@ class CodemapTest(unittest.TestCase):
 
             self.assertIn("bad.json", str(err.exception))
             self.assertTrue(bad.exists())
+
+
+class ChecksIntegrationTest(unittest.TestCase):
+    def test_scan_flags_swallowed_errors_skips_plumbing_and_ranks_hubs_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo(tmp)
+            (root / "pkg").mkdir()
+            (root / "pkg" / "__init__.py").write_text("from util import greet\n")
+            (root / "try_it.py").write_text("def load():\n    try:\n        return int('x')\n    except ValueError:\n"
+                                            "        pass\n")
+
+            codemap.main(["scan", "--root", str(root)])
+
+            scan = read(root, "scan.json")
+            swallowed = [w["line"] for w in scan["files"]["try_it.py"]["warnings"] if w["kind"] == "swallowed-error"]
+            self.assertEqual(swallowed, [4])
+            self.assertTrue(scan["files"]["pkg/__init__.py"]["plumbing"])
+            self.assertNotIn("pkg/__init__.py", scan["todo"])
+            self.assertLess(scan["todo"].index("util.py"), scan["todo"].index("try_it.py"))
+
+    def test_auto_prints_must_fix_warnings_for_changed_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo(tmp)
+            body = "".join(f"    x{i} = {i}\n" for i in range(45))
+            (root / "big.py").write_text("def big():\n" + body + "    return 1\n")
+            codemap.main(["scan", "--root", str(root)])
+
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                codemap.main(["auto", "--root", str(root)])
+
+            self.assertIn("big.py:1 Long Function", err.getvalue())
+
+    def test_bridges_logic_steps_and_failure_paths_reach_the_map(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo(tmp)
+            codemap.main(["scan", "--root", str(root)])
+            (root / "codemap" / "notes").mkdir()
+            (root / "codemap" / "notes" / "turn.json").write_text(json.dumps({
+                "features": [{"name": "Greeting", "domain": "Core Logic", "pitch": "Builds greetings.",
+                              "files": ["util.py"]}],
+                "bridges": [{"from": "main.py::run()", "to": "util.py::greet()", "via": "POST /api/greet"}],
+                "flows": [{"name": "Say hi", "steps": [{"file": "main.py", "symbol": "run()", "text": "starts"}],
+                           "failure_paths": [{"symptom": "No greeting printed", "origin": "util.py:2",
+                                              "why": "name is empty"}]}],
+                "files": {"util.py": {"summary": "Builds greetings", "symbols": {"greet()": {
+                    "text": "Adds hi", "pitch": "Makes the greeting.",
+                    "logic_steps": [{"lines": [2, 2], "kind": "step", "text": "Build the string"}]}}}},
+            }))
+
+            codemap.main(["build", "--root", str(root)])
+
+            md = (root / "codemap" / "CODEMAP.md").read_text()
+            self.assertIn("## Greeting · Core Logic", md)
+            self.assertIn("via POST /api/greet", md)
+            self.assertIn("If No greeting printed: check `util.py:2` — name is empty", md)
+            self.assertIn("1. Build the string (L2–2)", md)
+            self.assertIn('"note": "Adds hi"', (root / "codemap" / "index.html").read_text())
+
+    def test_bad_logic_step_kind_or_bridge_stops_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo(tmp)
+            codemap.main(["scan", "--root", str(root)])
+            (root / "codemap" / "notes").mkdir()
+            bad_step = {"files": {"util.py": {"symbols": {"greet()": {
+                "text": "x", "logic_steps": [{"lines": [1, 2], "kind": "magic", "text": "t"}]}}}}}
+            bad_bridge = {"bridges": [{"from": "a", "to": "b"}]}
+            bad_failure = {"flows": [{"name": "f", "failure_paths": [{"symptom": "s"}]}]}
+            for bad in (bad_step, bad_bridge, bad_failure):
+                (root / "codemap" / "notes" / "b.json").write_text(json.dumps(bad))
+                with self.assertRaises(SystemExit, msg=bad):
+                    codemap.main(["build", "--root", str(root)])
 
 
 if __name__ == "__main__":
