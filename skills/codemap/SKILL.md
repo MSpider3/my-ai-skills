@@ -25,8 +25,9 @@ The split that keeps tokens low:
 ## Script
 
 `SCRIPT` = `scripts/codemap.py` in this skill's folder:
-- Claude Code / Hermes: `~/.claude/skills/codemap/scripts/codemap.py`
-- Antigravity: `~/.gemini/config/skills/codemap/scripts/codemap.py`
+- Claude Code: `~/.claude/skills/codemap/scripts/codemap.py`
+- Codex, Antigravity and Hermes: `~/.agents/skills/codemap/scripts/codemap.py` (Antigravity and Hermes reach it through symlinks)
+- DeepSeek Harness: `~/.dsh/skills/codemap/scripts/codemap.py`
 
 Run `python3 SCRIPT <command>` from inside the repo. It needs git and graphify (`uv tool install graphifyy`), and
 switches to graphify's own Python by itself.
