@@ -117,7 +117,7 @@ class CodemapTest(unittest.TestCase):
             page = (root / "codemap" / "index.html").read_text()
             self.assertIn('"name": "src/net"', page)
             md = (root / "codemap" / "CODEMAP.md").read_text()
-            self.assertIn("`src/net/client.rs` — Talks to the music API.", md)
+            self.assertIn("src/net/\n- `client.rs` — Talks to the music API.", md)  # folder written once
 
     def test_auto_is_silent_noop_until_repo_has_a_map(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -274,8 +274,35 @@ class ChecksIntegrationTest(unittest.TestCase):
             self.assertIn("## Greeting · Core Logic", md)
             self.assertIn("via POST /api/greet", md)
             self.assertIn("If No greeting printed: check `util.py:2` — name is empty", md)
-            self.assertIn("1. Build the string (L2–2)", md)
-            self.assertIn('"note": "Adds hi"', (root / "codemap" / "index.html").read_text())
+            self.assertNotIn("Build the string", md)  # recipes stay on the page; an agent reads the code itself
+            page = (root / "codemap" / "index.html").read_text()
+            self.assertIn("Build the string", page)
+            self.assertIn('"note": "Adds hi"', page)
+
+    def test_codemap_md_stays_small_and_issues_go_to_their_own_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo(tmp)
+            (root / "try_it.py").write_text("def load():\n    try:\n        return int('x')\n    except ValueError:\n"
+                                            "        pass\n")
+            (root / "zoo.py").write_text("def lonely():\n    return 1\n")
+            codemap.main(["scan", "--root", str(root)])
+            (root / "codemap" / "notes").mkdir()
+            (root / "codemap" / "notes" / "a.json").write_text(json.dumps({
+                "features": [{"name": "Greeting", "summary": "Says hi.", "files": ["util.py"]}],
+                "flows": [{"name": "Say hi", "summary": "Prints a greeting."}],
+                "files": {"util.py": {"summary": "Builds greetings"}}}))
+
+            codemap.main(["build", "--root", str(root)])
+
+            md = (root / "codemap" / "CODEMAP.md").read_text()
+            issues = (root / "codemap" / "ISSUES.md").read_text()
+            self.assertIn("try_it.py:4", md)  # high severity stays visible
+            self.assertNotIn("Orphan Symbol", md)
+            self.assertIn("zoo.py:1", issues)
+            self.assertIn("try_it.py:4", issues)
+            self.assertIn("- `util.py` — Builds greetings\n", md)  # described files don't repeat function names
+            self.assertIn("lonely()", md)  # undescribed files do: names are the only clue
+            self.assertLess(md.index("Say hi"), md.index("lonely()"))  # most useful parts first
 
     def test_bad_logic_step_kind_or_bridge_stops_build(self):
         with tempfile.TemporaryDirectory() as tmp:

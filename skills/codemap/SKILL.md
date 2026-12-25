@@ -1,7 +1,7 @@
 ---
 name: codemap
-description: "Interactive plain-English map of a codebase (features, files, functions, calls, issues, flows, bug magnets, git changes). graphify parses the code and the map refreshes itself with no AI; AI only adds short notes. Use when the user says codemap, map/visualize/explain this codebase, update the map, what did the AI change, where does this bug come from, or wants to understand AI-written code. If codemap/CODEMAP.md exists, read it before exploring the code."
-version: 0.2.0
+description: "Interactive plain-English map of a codebase (features, files, functions, calls, issues, flows, bug magnets, git changes). graphify parses the code and the map refreshes itself with no AI; AI only adds short notes. Use when the user says codemap, map/visualize/explain this codebase, update the map, what did the AI change, where does this bug come from, or wants to understand AI-written code. For broad questions (overview, how it works, which files own X) in a repo that has codemap/CODEMAP.md, read that file before exploring; otherwise grep first."
+version: 0.3.0
 license: MIT
 platforms: [linux, macos]
 metadata:
@@ -46,13 +46,38 @@ switches to graphify's own Python by itself.
 | "map this codebase" / "codemap" (first time) | `scan` then `build`. Then a **describe pass** limited to features plus file summaries. Then `build` again |
 | "update the map" | `auto`. If the user also wants explanations, run a describe pass on the `[changed]` files only |
 | "explain what changed" / "what did the AI change" | Describe pass on `[changed]` files with `change_note`. `build`. Point to the Changes tab |
-| "where do I start" / "walk me through this" | Read the **Start here** section of `CODEMAP.md`, then follow its flows |
-| "why is X broken" / "where does this error come from" | Search the symptom in `CODEMAP.md` under **Flows and where they break**. Open the `origin` file:line it names. Then check the Issues and warnings for that file |
+| "where do I start" / "walk me through this" | Read `CODEMAP.md`: features, flows, then entry points |
+| "why is X broken" / "where does this error come from" | `grep -i <symptom>` in `CODEMAP.md` (flows list where they break) and open the `origin` it names. Then grep that file in `ISSUES.md` |
 | "add a flow for X" | Read only the files involved and write one flow with `failure_paths`. `build` |
-| "check for issues" | Run the **4-point audit** (below) on `[changed]` files. Write only issues you can point to by line. `build` |
+| "check for issues" | Run the **4-point audit** (`references/describe.md`) on `[changed]` files. Write only issues you can point to by line. `build` |
 | "show it in VS Code / Antigravity" | Start `serve` in the background, then tell the user: Ctrl+Shift+P → **Simple Browser: Show** → `http://127.0.0.1:8765` |
 
+Before any describe pass, flow or audit, read [references/describe.md](references/describe.md) (note format and rules).
+
 If the repo is huge (over ~500 files), scan only the main folders: `scan src lib`. Later `auto` runs keep the same scope.
+
+## Using the map to spend fewer tokens (any agent, any task)
+
+| Your question | Cheapest way |
+|---|---|
+| You know a word that is in the code (function, setting, error text) | Grep the code. **Skip the map**; it only adds tokens |
+| Broad: "how does this project work", "what are the features", "which files own X" | Read `codemap/CODEMAP.md` once, then open only the files it names |
+| A symptom described without code words | Try two or three greps first. Read the map only if they miss; it costs about as much as it saves here |
+| "Is this file healthy" / before refactoring a file | `grep <file name> codemap/ISSUES.md`. Never read that file whole |
+
+- Paths in `CODEMAP.md` are split: a line ending in `/` is the folder of the files under it.
+- Don't read `scan.json`, `notes.json`, `index.html` or `todo.txt` to answer a question. They are far larger.
+- The map is for finding files. Confirm in the code before you state a fact or edit.
+- Callers listed on the page can be incomplete (method calls often don't resolve). To list every caller, grep.
+
+## When you edit code in a repo with `codemap/`
+
+1. Extend the file that already owns the job before creating a new one. No single-use wrappers or base classes.
+2. Keep functions under 40 lines and nesting to 3 levels, with early returns.
+3. If you changed what a file does, write `codemap/notes/turn.json` before ending the turn, touched files only, and
+   nothing more than this. Skip it for small fixes:
+   `{"files": {"src/a.py": {"summary": "What it does, 15 words or fewer.", "change_note": "What changed and why."}}}`
+   The `Stop` hook merges it. Write recipes, flows or issues only when the user asks.
 
 ## Automatic checks (no AI, run by `scan`)
 
@@ -71,112 +96,13 @@ If the repo is huge (over ~500 files), scan only the main folders: `scan src lib
   `tests/`) is tagged and kept out of folder groups, the describe queue, and the must-fix list.
 - `auto` prints `codemap: path:line <warning>. Fix: <how>` for must-fix kinds on changed files (`swallowed-error`,
   `long-function`, `convoluted-logic`, `pass-through`, `overgrown-file`). Fix them before ending the turn.
-- Warnings also appear in the Issues tab and `CODEMAP.md`, marked by their label.
-
-## Describe pass (the only step that costs tokens)
-
-1. Read `codemap/todo.txt`. It lists files that have no notes or changed since their notes were written, ranked by
-   **hub score** (biggest hubs first), with each symbol's line number, exact name, and any `!` warnings. Plumbing and
-   tests are not listed.
-2. Read each file **once**. Write the notes to a new file `codemap/notes/<anything>.json`, at most ~25 files per
-   file. If you can run subagents, give each one a batch.
-3. Run `build`. It merges and deletes the batch files and keeps everything in `codemap/notes.json`. To remove or rename
-   things, edit `notes.json` directly.
-
-```json
-{
-  "features": [{"name": "Order Checkout", "domain": "Core Logic",
-                "pitch": "Validates the cart, charges payment and saves the order in one safe sequence.",
-                "files": ["src/checkout.ts", "api/orders.py"]}],
-  "bridges": [{"from": "src/checkout.ts::submitOrder()", "to": "api/orders.py::create_order()", "via": "POST /api/orders"}],
-  "flows": [{"name": "Place an order", "summary": "From the cart button to a confirmed order.",
-             "steps": [{"file": "src/checkout.ts", "symbol": "submitOrder()", "text": "Sends the cart to the backend."}],
-             "failure_paths": [{"symptom": "Order stuck on loading spinner", "origin": "src/checkout.ts:48",
-                                "why": "A timeout is caught but the button is never reset."}]}],
-  "files": {
-    "api/orders.py": {
-      "summary": "Checks stock, charges payment and saves orders.",
-      "symbols": {
-        "create_order()": {
-          "text": "Saves an order only if stock and payment both succeed.",
-          "pitch": "Acts as the coordinator, so payment never runs when stock is missing.",
-          "in": "Validated order payload", "out": "Saved order ID",
-          "logic_steps": [
-            {"lines": [12, 18], "kind": "check", "text": "Are all requested items in stock?"},
-            {"lines": [20, 27], "kind": "io", "text": "Charge the customer's card."},
-            {"lines": [29, 35], "kind": "step", "text": "Save the order and deduct stock."}
-          ]}
-      },
-      "issues": [{"line": 24, "level": "high", "text": "If the save fails after the charge, the customer pays for nothing.",
-                  "fix": "Wrap the charge and the save so a failed save refunds the charge."}],
-      "change_note": "Added a stock check before charging payment."
-    }
-  }
-}
-```
-
-Writing rules:
-- Plain English for someone who doesn't read code. Say **what it does for the app**, not how. File summaries are 15
-  words or fewer; symbol `text` is 12 words or fewer.
-- `pitch` (features and symbols): two plain sentences, like an architecture explanation. Optional.
-- `logic_steps` (symbols over ~20 lines only): 3–5 numbered blocks. `kind` is `check`, `loop`, `io` or `step`.
-  `lines` is the exact `[first, last]` line range. The map turns them into a readable recipe.
-- `bridges`: only where code crosses a boundary graphify can't follow (HTTP, subprocess, IPC, FFI). `via` names the
-  route, command or channel.
-- `failure_paths`: for each flow, the common ways it breaks: `symptom` (what the user sees), `origin` (`file:line` where
-  bad data or the error starts), `why` (one sentence).
-- Use symbol names **exactly** as in `todo.txt` (for example `.load_config()`). Only add symbol notes where the name
-  and the existing doc comment don't already explain it.
-- `features`: 3–10 per repo, on the first map or when the structure changes. Files left out are grouped by folder.
-  Entries with the same `name` replace each other. `domain` groups features (for example `Core Logic`,
-  `User Interface`, `Data & Storage`, `External APIs`).
-- `issues`: only real problems you can point to by line. `high` = security, data loss or crash. `medium` = likely bug
-  or missing error handling. `low` = cleanup. Always include `fix`. Never guess: the user treats these as true.
-- `change_note`: only for `[changed]` files. Say what changed and why it matters.
-
-## Four-point audit ("check for issues")
-
-Check only these four failure modes on `[changed]` files. Report only what you can point to by line:
-1. **Empty or unexpected input**: null, empty list, wrong format.
-2. **External failure**: network timeout, missing file, permission denied.
-3. **State mismatch**: the UI or cache updates even though the backend save failed.
-4. **Security or data leak**: hardcoded keys, unescaped input, unsafe equality checks.
-
-## Anti-overcomplication guardrails (read before coding)
-
-Before writing or editing code in any repo with `codemap/`:
-1. **Read `codemap/CODEMAP.md` first** to see the existing features, files and warnings.
-2. **Extend before creating:** edit an existing file that already owns that responsibility and is under 250 lines.
-   Don't create single-use wrapper files, factories or abstract base classes unless at least 3 concrete callers exist.
-3. **Keep logic flat:** avoid nesting `if`/`for`/`while` more than 3 levels deep. Use early returns (guard clauses).
-4. **Fix must-fix warnings immediately:** if `auto` prints a warning for a file you touched, simplify it in the same
-   edit before ending the turn.
-
-## Turn notes (zero extra read tokens)
-
-Whenever you create or modify code files in a repo containing `codemap/`:
-1. Before ending your turn, write `codemap/notes/turn.json` covering **only** the files you touched, while they are
-   still in your context.
-2. Include `change_note`, `bridges` (any cross-language or API links you added), `failure_paths` (where errors can
-   start) and `logic_steps` (with exact line numbers) for any function over 20 lines.
-3. The `Stop` hook's `auto` command merges `turn.json` and rebuilds `index.html` and `CODEMAP.md` automatically.
-
-## Reading the map instead of the code
-
-`codemap/CODEMAP.md` is a short text version, in this order: **Start here** (entry points nothing calls), every
-feature with its files, functions and logic recipes, **cross-language links**, **flows and where they break**,
-the issues (AI plus automatic), and the changed files. Read it first to find the right files, then open only those.
-
-The page (`index.html`) groups features by domain when they have one, and shows **Start here** entry points on the
-Map tab. Plumbing files stay hidden until **Show plumbing** is ticked. Cards get a red edge for high-severity issues
-and an amber edge for other issues or warnings. **Radar** groups all issues and warnings by feature. A symbol's side
-panel shows its pitch, IN and OUT, and numbered logic steps. **Flows** shows each flow's "If it breaks" failure paths
-and the cross-language links.
+- Every warning is on the page and in `codemap/ISSUES.md`. `CODEMAP.md` shows only high-severity ones.
 
 ## Files (in `<repo>/codemap/`, which ignores itself in git)
 
 `scan.json` (parser output and warnings) · `notes.json` (AI notes, editable) · `notes/` (inbox for new notes) ·
-`index.html` (the map; it opens straight from disk) · `CODEMAP.md` · `todo.txt` · `stamp.txt` (live-reload signal)
+`index.html` (the map; it opens straight from disk) · `CODEMAP.md` (short, for agents) · `ISSUES.md` (every warning, one per
+line, for grep) · `todo.txt` · `stamp.txt` (live-reload signal)
 
 Skill files: `scripts/codemap.py` (commands and merging), `scripts/checks.py` (automatic checks),
 `scripts/viewer.html` (the page), `tests/` (run with graphify's Python, see Pitfalls).

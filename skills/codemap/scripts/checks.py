@@ -10,10 +10,12 @@ from collections import Counter
 MAX_FILE_LINES = 250
 MAX_FUNC_LINES = 40
 MAX_NESTING = 3
+LOOP_NAMES = 3  # files named per circular-import warning; a big loop would repeat the whole list on every member
 WORD = re.compile(r"[A-Za-z_]\w*")
 PLUMBING_FILE = re.compile(r"(^|/)(index\.[jt]sx?|__init__\.py|types\.[jt]sx?|constants\.\w+|[^/]+\.d\.ts)$")
-PLUMBING_DIR = re.compile(r"(^|/)(generated|dist|build|migrations|tests?|__tests__|node_modules)/")
+PLUMBING_DIR = re.compile(r"(^|/)(generated|dist|build|migrations|tests?|androidTest|__tests__|node_modules)/")
 ENTRY_NAME = re.compile(r"^(main|cli|run|handle_\w+|on_\w+|cmd_\w+)$")
+NOT_ENTRY_MARK = re.compile(r"^[@#]\W*((\w+::)?\w*test|cfg|inline|allow|derive|must_use|override)\b", re.I)
 BOUNDARY_NAME = re.compile(r"^(request|req|payload|body|data|input|user_input|form|query|params|args|raw|upload)$", re.I)
 GUARD_CALL = re.compile(r"valid|check|parse|schema|sanit|require|ensure", re.I)
 CONTROL = (ast.If, ast.For, ast.AsyncFor, ast.While)
@@ -198,10 +200,11 @@ def _line(lines, n):
 def symbol_checks(lines, sym, span, fact, words, plumbing):
     """(is_entry_point, warnings) for one function. Python uses its ast facts; other languages use spans."""
     name, line = sym["name"].lstrip(".").removesuffix("()"), sym["line"]
-    decorated = _line(lines, line - 1).strip().startswith(("@", "#["))
+    mark = _line(lines, line - 1).strip()
+    decorated = mark.startswith(("@", "#["))
     exported = _line(lines, line).lstrip().startswith("export")
     unused = words[name] <= 1
-    entry = unused and (decorated or bool(ENTRY_NAME.match(name)))
+    entry = unused and not NOT_ENTRY_MARK.match(mark) and (decorated or bool(ENTRY_NAME.match(name)))
     found = []
     if unused and not plumbing and not (decorated or exported or ENTRY_NAME.match(name)
                                         or name.startswith(("test", "__"))):
@@ -233,7 +236,8 @@ def file_warnings(path, lines, data, words, loop):
         found += [warning("swallowed-error", n, "an except/catch block does nothing, so failures vanish")
                   for n in swallowed_errors(lines)]
     if loop:
-        found.append(warning("circular", 0, "imports loop back through " + ", ".join(loop)))
+        more = f" (+{len(loop) - LOOP_NAMES} more)" if len(loop) > LOOP_NAMES else ""
+        found.append(warning("circular", 0, "imports loop back through " + ", ".join(loop[:LOOP_NAMES]) + more))
     facts = python_facts("\n".join(lines)) if path.endswith(".py") else {}
     spans = symbol_spans(data["symbols"], len(lines))
     for sym in data["symbols"]:

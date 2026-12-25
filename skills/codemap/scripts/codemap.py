@@ -39,6 +39,7 @@ COMMENT_MARKS = ("///", "//!", "//", "/**", "/*!", "/*", "*/", "#", "--", "*")
 LICENSE_WORDS = ("copyright", "spdx-license", "licensed under", "all rights reserved")
 SIG_LOOKAHEAD = 12  # max lines a multi-line signature may span before we stop looking for a docstring
 MD_FUNCS_PER_FILE = 8
+MD_ENTRIES = 20  # agents read CODEMAP.md whole, so its open-ended lists are capped; ISSUES.md has every warning
 WATCH_INTERVAL = 2.0
 DEFAULT_PORT = 8765
 SYMBOL_DETAIL = ("pitch", "in", "out", "logic_steps")  # optional per-function fields beyond the one-line note
@@ -475,47 +476,54 @@ def flow_lines(flows):
     return out
 
 
-def logic_lines(symbols):
-    out = []
-    for s in symbols:
-        if s.get("logic_steps"):
-            out.append(f"  - `{s['name']}` logic:")
-            out += [f"    {i}. {st['text']} (L{st['lines'][0]}–{st['lines'][1]})"
-                    for i, st in enumerate(s["logic_steps"], 1)]
+def capped(lines):
+    more = len(lines) - MD_ENTRIES
+    return lines[:MD_ENTRIES] + ([f"- (+{more} more)"] if more > 0 else [])
+
+
+def file_lines(files, paths):
+    """Files under one heading per folder, so a long folder path is written once instead of on every line."""
+    by_dir, out = {}, []
+    for p in paths:
+        folder, _, name = p.rpartition("/")
+        by_dir.setdefault(folder, []).append((name, files[p]))
+    for folder, members in sorted(by_dir.items()):
+        out += [f"{folder}/"] if folder else []
+        for name, f in members:
+            if f["summary"]:
+                out.append(f"- `{name}` — {f['summary']}")
+                continue
+            fns = [s["name"].lstrip(".") for s in f["symbols"] if s["kind"] == "function"]  # the only clue without a summary
+            more = f" (+{len(fns) - MD_FUNCS_PER_FILE})" if len(fns) > MD_FUNCS_PER_FILE else ""
+            out.append(f"- `{name}`" + (f" · {', '.join(fns[:MD_FUNCS_PER_FILE])}{more}" if fns else ""))
     return out
 
 
+def issue_lines(files, levels):
+    found = [(p, i) for p, f in files.items() for i in f["issues"] if i["level"] in levels]
+    return [f"- [{i['level']}] {p}{':' + str(i['line']) if i.get('line') else ''} {i['text']}"
+            for p, i in sorted(found, key=lambda x: "hml".index(x[1]["level"][0]))]
+
+
 def codemap_md(data):
-    """Compact text map an agent can read instead of opening source files."""
-    m = data["meta"]
+    """Orientation map for an agent, most useful parts first (tools cut long output). Details stay in index.html."""
+    m, files = data["meta"], data["files"]
+    issues = issue_lines(files, LEVELS)
     out = [f"# Codemap: {m['repo']}", "",
-           f"Auto-generated {m['scanned_at']} at commit {(m['commit'] or 'none')[:8]}. Do not edit; open index.html for the "
-           "interactive map. Use this file to find the right files before reading code.", ""]
-    entries = [f"- `{p}` · {s['name']}" for p, f in data["files"].items() if not f["plumbing"]
-               for s in f["symbols"] if s.get("entry")]
-    out += section("Start here (nothing else calls these)", entries)
-    for feat in data["features"]:
+           f"Generated {m['scanned_at']} at commit {(m['commit'] or 'none')[:8]}; do not edit. Files are listed under their "
+           f"folder." + (f" All {len(issues)} warnings: grep ISSUES.md." if issues else ""), ""]
+    for feat in (f for f in data["features"] if not f.get("auto")):
         head = f"## {feat['name']}" + (f" · {feat['domain']}" if feat.get("domain") else "")
-        out += [head, feat.get("pitch") or feat.get("summary", ""), ""]
-        for p in feat["files"]:
-            f = data["files"][p]
-            fns = [s["name"].lstrip(".") for s in f["symbols"] if s["kind"] == "function"]
-            more = f" (+{len(fns) - MD_FUNCS_PER_FILE})" if len(fns) > MD_FUNCS_PER_FILE else ""
-            fn_text = f" · fns: {', '.join(fns[:MD_FUNCS_PER_FILE])}{more}" if fns else ""
-            out.append(f"- `{p}`" + (f" — {f['summary']}" if f["summary"] else "") + fn_text)
-            out += logic_lines(f["symbols"])
-        out.append("")
-    out += section("Cross-language links", [f"- `{b['from']}` → `{b['to']}` via {b['via']}" for b in data["bridges"]])
+        out += [head, feat.get("pitch") or feat.get("summary", ""), "", *file_lines(files, feat["files"]), ""]
     out += section("Flows and where they break", flow_lines(data["flows"]))
-    issues = [(p, i) for p, f in data["files"].items() for i in f["issues"]]
-    if issues:
-        out += ["## Issues", ""] + [f"- [{i['level']}] `{p}{':' + str(i['line']) if i.get('line') else ''}` — {i['text']}"
-                                    for p, i in sorted(issues, key=lambda x: "hml".index(x[1]["level"][0]))] + [""]
-    if data["changed"]:
-        out += ["## Changed since the last map", ""] + [
-            f"- `{p}` ({c['status']}, +{c['added']}/-{c['removed']})"
-            + (f" — {data['files'][p]['change_note']}" if data["files"][p]["change_note"] else "")
-            for p, c in data["changed"].items()] + [""]
+    out += section("Cross-language links", [f"- `{b['from']}` → `{b['to']}` via {b['via']}" for b in data["bridges"]])
+    out += section("High-severity issues", capped(issue_lines(files, {"high"})))
+    out += section("What recent changes did", capped([f"- `{p}` — {files[p]['change_note']}" for p in data["changed"]
+                                                      if files[p]["change_note"]]))
+    out += section("Entry points (nothing else calls these)", capped(
+        [f"- `{p}:{s['line']}` {s['name']}" for p, f in files.items() if not f["plumbing"]
+         for s in f["symbols"] if s.get("entry")]))
+    out += section("Other files", file_lines(files, [p for f in data["features"] if f.get("auto") for p in f["files"]]))
     return "\n".join(out)
 
 
@@ -532,6 +540,7 @@ def build(root, quiet=False):
     page_json = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")  # can't close the <script> tag
     write_text(out / "index.html", template.replace(DATA_SLOT, page_json))
     write_text(out / "CODEMAP.md", codemap_md(data))
+    write_text(out / "ISSUES.md", "\n".join(["# All issues and warnings", "", *issue_lines(data["files"], LEVELS)]) + "\n")
     write_text(out / "stamp.txt", f"{scan_data['scanned_at']} {time.time()}")  # the live viewer reloads when this changes
     if not quiet:
         n_issues = sum(len(n.get("issues", [])) for n in notes["files"].values())

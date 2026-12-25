@@ -20,7 +20,8 @@ def func(sym_id, name, line):
 
 class PlumbingTest(unittest.TestCase):
     def test_barrels_types_generated_and_tests_are_plumbing(self):
-        for path in ["src/index.ts", "pkg/__init__.py", "src/types.ts", "api/generated/client.ts", "tests/test_x.py"]:
+        for path in ["src/index.ts", "pkg/__init__.py", "src/types.ts", "api/generated/client.ts", "tests/test_x.py",
+                     "app/src/androidTest/java/FooTest.kt"]:
             with self.subTest(path=path):
                 self.assertTrue(checks.is_plumbing(path))
 
@@ -140,6 +141,19 @@ class AnalyzeTest(unittest.TestCase):
         checks.analyze(info, {"a.py": "", "b.py": ""}, {"a.py": ["b.py"], "b.py": ["a.py"]})
         self.assertEqual(kinds(info["a.py"]["warnings"]), {"circular"})
         self.assertIn("b.py", info["a.py"]["warnings"][0]["text"])
+
+    def test_big_import_loop_names_only_a_few_files(self):
+        names = [f"f{i}.py" for i in range(9)]
+        info = {n: {"symbols": []} for n in names}
+        checks.analyze(info, {n: "" for n in names}, {n: [names[(i + 1) % 9]] for i, n in enumerate(names)})
+        self.assertEqual(info["f0.py"]["warnings"][0]["text"],
+                         "Circular Dependency: imports loop back through f1.py, f2.py, f3.py (+5 more)")
+
+    def test_rust_tests_and_inline_helpers_are_not_entry_points(self):
+        text = "#[tokio::test]\nfn on_press() {}\n#[inline]\nfn helper() {}\n#[tauri::command]\nfn save_note() {}\n"
+        symbols = [func("1", "on_press()", 2), func("2", "helper()", 4), func("3", "save_note()", 6)]
+        checks.analyze({"a.rs": {"symbols": symbols}}, {"a.rs": text}, {"a.rs": []})
+        self.assertEqual([s["entry"] for s in symbols], [False, False, True])
 
 
 if __name__ == "__main__":
